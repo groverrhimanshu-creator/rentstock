@@ -27,20 +27,17 @@
 @if (\App\Support\Perm::has('tasks.view'))
 <div class="cd" @if ($c['tasks_overdue'] > 0) style="border-color:#B3261E" @endif><h3>My tasks due<small style="margin-left:8px"><a href="{{ route('tasks.index') }}">All tasks</a></small></h3>
     @if (($c['team_overdue'] ?? 0) > 0)<p class="hint" style="color:#B3261E;font-weight:700">{{ $c['team_overdue'] }} task{{ $c['team_overdue'] === 1 ? '' : 's' }} of your team {{ $c['team_overdue'] === 1 ? 'is' : 'are' }} overdue. <a href="{{ route('tasks.index', ['scope' => 'all', 'f' => 'overdue']) }}">See who</a></p>@endif
-    @forelse ($tasks as $tk)
+    <div class="tkl">
+    @foreach ($tasks as $tk)
         @php($late = $tk->due_date < now()->toDateString())
-        <div class="rowx" style="justify-content:space-between;flex-wrap:wrap;gap:8px;padding:6px 0;border-top:1px solid var(--a-line)">
-            <span><b>{{ $tk->title }}</b> · <span style="color:{{ $late ? '#B3261E' : 'inherit' }};font-weight:{{ $late ? 700 : 400 }}">{{ $late ? 'Overdue, was due ' : 'Due today ' }}{{ \Carbon\Carbon::parse($tk->due_date)->format('d/m/Y') }}</span></span>
-            @if (\App\Support\Perm::has('tasks.edit'))
-                <span class="rowx" style="gap:6px">
-                    <form method="post" action="{{ route('tasks.done', $tk->id) }}" style="margin:0">@csrf<input name="note" maxlength="500" placeholder="Note (required)" required style="width:150px"><button class="ab sm solid">Done</button></form>
-                    <form method="post" action="{{ route('tasks.reschedule', $tk->id) }}" style="margin:0;display:flex;gap:4px">@csrf<input type="date" name="due_date" value="{{ now()->addDay()->toDateString() }}" style="width:140px"><input name="note" maxlength="500" placeholder="Reason (required)" required style="width:150px"><button class="ab sm">Move</button></form>
-                </span>
-            @endif
+        <div class="tkr {{ $late ? 'late' : '' }}">
+            <div class="tkt"><b>{{ $tk->title }}</b><small>{{ $late ? 'Overdue, was due ' : 'Due today ' }}{{ \Carbon\Carbon::parse($tk->due_date)->format('d/m/Y') }}</small></div>
+            <span class="pill {{ $late ? 'bad' : 'warn' }}">{{ $late ? 'Overdue' : 'Due today' }}</span>
+            @if (\App\Support\Perm::has('tasks.edit'))@include('tasks._actions', ['tk' => $tk, 'today' => now()->toDateString(), 'canEditTask' => true])@endif
         </div>
-    @empty
-        <p class="hint">No task is due or overdue.</p>
-    @endforelse
+    @endforeach
+    </div>
+    @if (!count($tasks))<p class="hint">No task is due or overdue.</p>@endif
 </div>
 @endif
 <div class="cols">

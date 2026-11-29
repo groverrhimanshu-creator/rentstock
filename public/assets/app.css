@@ -267,3 +267,19 @@ a.kc{color:inherit}
 .swal2-popup{font-family:var(--f-body,'Poppins',sans-serif);font-size:14px}
 .swal2-title{font-size:20px;font-weight:600}
 .swal2-html-container{line-height:1.5;word-break:break-word}
+
+/* Tasks: one clean row per task, Done / Reschedule open a small form below it */
+.tkl{display:flex;flex-direction:column;gap:10px}
+.tkr{border:1px solid var(--a-line);border-radius:8px;padding:12px 14px;background:var(--a-card);display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.tkr.late{border-color:var(--a-bad);background:var(--a-bad-soft)}
+.tkr .tkt{flex:1 1 260px;min-width:0}
+.tkr .tkt b{display:block;color:var(--a-strong);font-size:14px;overflow-wrap:anywhere}
+.tkr .tkt small{color:var(--a-muted)}
+.tka{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.tka-btns{display:flex;gap:6px;flex-wrap:wrap}
+.tkp{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:2px 0 0;padding:10px 12px;border:1px solid var(--a-line);border-radius:6px;background:var(--a-bg)}
+.tkp[hidden]{display:none}
+.tkp .f{flex:1 1 200px;margin:0}
+.tkp-go{display:flex;gap:6px}
+.tkr .tka{flex:1 1 100%;justify-content:flex-end}
+@media (min-width:760px){.tkr .tka{flex:0 1 auto}.tkr .tka:has(.tkp:not([hidden])){flex:1 1 100%}}

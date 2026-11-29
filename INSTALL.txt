@@ -658,3 +658,6 @@ STEP 41zc - Tasks for every login except customer
 STEP 41zd - Dashboard cards open only their own data
   * Quantity items in stock / on rent without barcode: Inventory shows only that table (?view=qty / ?view=qtyrent).
   * Payments overdue opens only overdue invoices; My tasks overdue opens only overdue tasks. No migration.
+
+STEP 41ze - Tasks redesigned (dashboard card and Tasks page)
+  * One card per task: title, due date, status tag; buttons Done / Reschedule / Edit. Done and Reschedule open a small labelled form under the task. No migration.
