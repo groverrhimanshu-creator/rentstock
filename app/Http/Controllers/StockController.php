@@ -57,9 +57,18 @@ class StockController extends Controller
         $qtyRows = DB::table('item_qty as q')
             ->join('items as i', 'i.id', '=', 'q.item_id')
             ->leftJoin('categories as c', 'c.id', '=', 'i.category_id')
+            ->where('i.maintain_stock', 1)->where('i.tracked', 0)
             ->select('i.name', 'c.name as category', 'q.qty')->orderBy('i.name')->get();
 
-        return view('stock.inventory', compact('rows', 'q', 'n', 'status', 'qtyRows', 'itemId', 'itemName'));
+        // Dashboard cards: ?view=qty shows only the items in stock without a barcode, ?view=qtyrent only those out on rent.
+        $view = in_array($request->query('view'), ['qty', 'qtyrent'], true) ? $request->query('view') : '';
+        $qtyRent = $view === 'qtyrent'
+            ? DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')->join('customers as c', 'c.id', '=', 'r.customer_id')->join('items as i', 'i.id', '=', 'l.item_id')
+                ->where('r.kind', 'challan')->where('l.line_kind', 'rent')->whereNull('l.code')->whereRaw('l.qty > l.qty_back')->orderBy('c.name')->orderBy('l.id')
+                ->get(['i.name', 'c.name as customer', 'r.no as challan', 'l.from_at', DB::raw('l.qty - l.qty_back as out_qty')])
+            : collect();
+
+        return view('stock.inventory', compact('rows', 'q', 'n', 'status', 'qtyRows', 'itemId', 'itemName', 'view', 'qtyRent'));
     }
 
     /* Stock check: type a name / model / brand / category and see how many are in stock, on rent, in repair and sold. */

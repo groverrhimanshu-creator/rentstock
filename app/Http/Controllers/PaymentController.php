@@ -13,9 +13,13 @@ class PaymentController extends Controller
     public function index(Request $request)
     {
         $list = Dues::all();
+        $f = $request->query('f') === 'overdue' ? 'overdue' : '';
+        if ($f) {
+            $list = array_values(array_filter($list, fn ($x) => $x->late > 0));
+        }
         $n = \App\Support\Pager::size($request->query('n'));
         return view('payments.index', [
-            'list' => \App\Support\Pager::ofArray($list, $n, $request), 'n' => $n,
+            'list' => \App\Support\Pager::ofArray($list, $n, $request), 'n' => $n, 'f' => $f,
             'over' => count(array_filter($list, fn ($x) => $x->late > 0)),
             'total' => array_sum(array_map(fn ($x) => $x->bal, $list)),
             'on' => Dues::remindOn(), 'every' => Dues::remindEvery(), 'everyOptions' => Dues::EVERY,

@@ -8,8 +8,8 @@
         ['rent', 'On rent', $c['rented'], 'inv:rented', ''],
         ['warn', 'Overdue returns', $c['overdue'], 'reports', 'alert'],
         ['wrench', 'In repair', $c['repair'], 'inv:repair', ''],
-        ['bars', 'Quantity items in stock without barcode', $c['qty'], 'inv:', ''],
-        ['rent', 'Quantity items on rent without barcode', $c['qty_rent'] ?? 0, 'inv:', ''],
+        ['bars', 'Quantity items in stock without barcode', $c['qty'], 'inv:@qty', ''],
+        ['rent', 'Quantity items on rent without barcode', $c['qty_rent'] ?? 0, 'inv:@qtyrent', ''],
         ['warn', 'Payments overdue', $c['pay_overdue'], 'payments', 'alert'],
         ['warn', 'My tasks overdue', $c['tasks_overdue'], 'tasks', $c['tasks_overdue'] > 0 ? 'alert' : ''],
     ];
@@ -18,7 +18,7 @@
     @foreach ($cards as [$icon, $label, $value, $screen, $cls])
         @php($need = str_starts_with($screen, 'inv:') ? 'stock.view' : ($screen === 'reports' ? 'reports.view' : $screen . '.view'))
         @if (\App\Support\Perm::has($need))
-        <a class="kc {{ $cls }}" href="{{ str_starts_with($screen, 'inv:') ? route('stock.inventory', array_filter(['status' => substr($screen, 4)])) : ($screen === 'reports' ? route('reports.index', ['tab' => 2]) : route($screen . '.index')) }}">{!! \App\Support\Icons::get($icon) !!}<span>{{ $label }}</span><b class="plain">{{ $value }}</b></a>
+        <a class="kc {{ $cls }}" href="{{ str_starts_with($screen, 'inv:@') ? route('stock.inventory', ['view' => substr($screen, 5)]) : (str_starts_with($screen, 'inv:') ? route('stock.inventory', array_filter(['status' => substr($screen, 4)])) : ($screen === 'reports' ? route('reports.index', ['tab' => 2]) : route($screen . '.index', in_array($screen, ['payments', 'tasks'], true) ? ['f' => 'overdue'] : []))) }}">{!! \App\Support\Icons::get($icon) !!}<span>{{ $label }}</span><b class="plain">{{ $value }}</b></a>
         @else
         <span class="kc {{ $cls }}">{!! \App\Support\Icons::get($icon) !!}<span>{{ $label }}</span><b class="plain">{{ $value }}</b></span>
         @endif

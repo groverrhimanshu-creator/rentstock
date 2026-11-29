@@ -654,3 +654,7 @@ STEP 41zc - Tasks for every login except customer
   * My Tasks (view / add / edit / complete / reschedule) is now available to Admin and every Sub-admin whatever ticks are set.
   * The person a task is given to can also edit it. "Download task list" button (CSV) on the Tasks page: manager sees all tasks, others their own.
   * No migration. Server: git pull ; php artisan optimize:clear ; sudo systemctl reload php8.4-fpm ; Ctrl+F5
+
+STEP 41zd - Dashboard cards open only their own data
+  * Quantity items in stock / on rent without barcode: Inventory shows only that table (?view=qty / ?view=qtyrent).
+  * Payments overdue opens only overdue invoices; My tasks overdue opens only overdue tasks. No migration.

@@ -30,8 +30,8 @@
     <p class="hint">While an invoice is unpaid, the customer gets an email at the address on file, starting on the due date and then every {{ $every }} days until it is paid. Invoices are due {{ \App\Support\Dues::DUE_DAYS }} days after the invoice date.</p>
 </div>
 <script>document.getElementById('onbtn').addEventListener('click', function () { var i = document.getElementById('on'); i.value = i.value === '1' ? '0' : '1'; this.textContent = i.value === '1' ? 'On' : 'Off'; this.classList.toggle('solid', i.value === '1'); });</script>
-<div class="cd"><h3>Unpaid invoices</h3>
-    <form method="get" action="{{ route('payments.index') }}" class="lt">
+<div class="cd"><h3>{{ $f ? 'Overdue invoices' : 'Unpaid invoices' }}@if ($f)<small style="margin-left:8px"><a href="{{ route('payments.index') }}">Show all unpaid</a></small>@endif</h3>
+    <form method="get" action="{{ route('payments.index') }}" class="lt">@if ($f)<input type="hidden" name="f" value="overdue">@endif
         <label class="f"><span>Show</span><select name="n" onchange="this.form.submit()">@foreach (\App\Support\Pager::SIZES as $o)<option value="{{ $o }}" @selected($n === $o)>{{ $o }}</option>@endforeach</select></label>
     </form>
     <div class="tw"><table class="t">

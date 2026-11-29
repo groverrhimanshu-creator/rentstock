@@ -2,6 +2,7 @@
 @section('title', 'Inventory')
 @section('content')
 <div class="pg"><h2>Inventory<small>Every barcoded item and its status</small></h2></div>
+@if ($view === '')
 <div class="cd">
     @if ($itemId > 0)<p class="hint">Showing only <b>{{ $itemName }}</b>. <a href="{{ route('stock.inventory') }}">Show all models</a> · <a href="{{ route('stock.check') }}">Back to stock check</a></p>@endif
     <div class="tabsx">
@@ -38,7 +39,23 @@
     </table></div>
     @include('partials.pager')
 </div>
-<div class="cd"><h3>Items kept by quantity (no barcode)</h3>
+@endif
+@if ($view === 'qtyrent')
+<div class="cd"><h3>Items on rent without barcode<small style="margin-left:8px"><a href="{{ route('stock.inventory') }}">Show inventory</a></small></h3>
+    <div class="tw"><table class="t">
+        <thead><tr><th>Item</th><th>Customer</th><th>Challan</th><th>Rented on</th><th class="num">Qty out</th></tr></thead>
+        <tbody>
+            @forelse ($qtyRent as $r)
+                <tr><td>{{ $r->name }}</td><td>{{ $r->customer }}</td><td>{{ $r->challan }}</td><td>{{ \Carbon\Carbon::parse($r->from_at)->format('d/m/Y') }}</td><td class="num">{{ $r->out_qty }}</td></tr>
+            @empty
+                <tr><td class="empty" colspan="5">Nothing to show</td></tr>
+            @endforelse
+        </tbody>
+    </table></div>
+</div>
+@endif
+@if ($view === 'qty' || ($view === '' && $status === '' && $itemId === 0))
+<div class="cd"><h3>Items kept by quantity (no barcode)@if ($view)<small style="margin-left:8px"><a href="{{ route('stock.inventory') }}">Show inventory</a></small>@endif</h3>
     <div class="tw"><table class="t">
         <thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th></tr></thead>
         <tbody>
@@ -50,4 +67,5 @@
         </tbody>
     </table></div>
 </div>
+@endif
 @endsection
