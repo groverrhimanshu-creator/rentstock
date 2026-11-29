@@ -45,6 +45,7 @@ Route::middleware(['auth', 'role'])->group(function () {
     Route::middleware('role:admin,subadmin')->group(function () {
         $T = \App\Http\Controllers\TasksController::class;
         Route::get('/tasks', [$T, 'index'])->middleware('perm:tasks.view')->name('tasks.index');
+        Route::get('/tasks/export', [$T, 'export'])->middleware('perm:tasks.view')->name('tasks.export');
         Route::get('/tasks/history', [$T, 'history'])->middleware('perm:tasks.view')->name('tasks.history');
         Route::post('/tasks', [$T, 'store'])->middleware('perm:tasks.create')->name('tasks.store');
         Route::get('/tasks/{id}/edit', [$T, 'edit'])->whereNumber('id')->middleware('perm:tasks.edit')->name('tasks.edit');

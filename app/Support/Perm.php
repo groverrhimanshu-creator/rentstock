@@ -112,7 +112,12 @@ class Perm
     public static function has(string $keys, $user = null): bool
     {
         $have = array_flip(self::granted($user));
+        $u = $user ?? auth()->user();
         foreach (explode('|', $keys) as $k) {
+            // My Tasks is for every login except a customer: own list, add, edit, complete, reschedule, download.
+            if ($u && $u->role !== 'customer' && in_array(trim($k), ['tasks.view', 'tasks.create', 'tasks.edit'], true)) {
+                return true;
+            }
             if (trim($k) === 'tasks.manage' && !Features::taskAssign()) {
                 continue;   // paid extra, off: nobody (not even the Admin) can give tasks to others
             }

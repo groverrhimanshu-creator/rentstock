@@ -107,6 +107,32 @@ class TasksController extends Controller
             'manager' => $manager, 'team' => $team, 'staff' => $manager ? $this->staff() : collect(), 'me' => $me]);
     }
 
+    /* Download the task list as a CSV: managers get everybody's tasks, everybody else his own (given to him or by him). */
+    public function export(Request $request)
+    {
+        $me = $request->user()->id;
+        $f = $request->query('f');
+        $q = DB::table('tasks as k')->leftJoin('users as u', 'u.id', '=', 'k.user_id')->leftJoin('users as g', 'g.id', '=', 'k.created_by')
+            ->select('k.*', 'u.name as assignee', 'g.name as giver')->orderBy('k.status')->orderBy('k.due_date');
+        if (!Perm::has('tasks.manage')) {
+            $q->where(fn ($w) => $w->where('k.user_id', $me)->orWhere('k.created_by', $me));
+        }
+        if (in_array($f, ['open', 'done'], true)) {
+            $q->where('k.status', $f);
+        }
+        $rows = $q->get();
+        return response()->streamDownload(function () use ($rows) {
+            $h = fopen('php://output', 'w');
+            fwrite($h, "\xEF\xBB\xBF");
+            fputcsv($h, ['Task', 'For', 'Given by', 'Due date', 'Status', 'Done on', 'Times rescheduled', 'Notes'], ',', '"', '');
+            foreach ($rows as $r) {
+                fputcsv($h, [$r->title, $r->assignee, $r->giver, date('d/m/Y', strtotime($r->due_date)), $r->status === 'done' ? 'Done' : ($r->due_date < now()->toDateString() ? 'Overdue' : 'Open'),
+                    $r->done_at ? date('d/m/Y', strtotime($r->done_at)) : '', $r->moved, $r->notes], ',', '"', '');
+            }
+            fclose($h);
+        }, 'tasks-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     public function store(Request $request)
     {
         $title = trim((string) $request->input('title', ''));
@@ -130,12 +156,12 @@ class TasksController extends Controller
 
     public function edit(Request $request, int $id)
     {
-        return view('tasks.edit', ['t' => $this->task($request, $id, true), 'staff' => Perm::has('tasks.manage') ? $this->staff() : collect()]);
+        return view('tasks.edit', ['t' => $this->task($request, $id), 'staff' => Perm::has('tasks.manage') ? $this->staff() : collect()]);
     }
 
     public function update(Request $request, int $id)
     {
-        $t = $this->task($request, $id, true);
+        $t = $this->task($request, $id);
         $title = trim((string) $request->input('title', ''));
         $due = $this->date($request->input('due_date'));
         if ($title === '' || !$due) {

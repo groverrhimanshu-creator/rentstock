@@ -649,3 +649,8 @@ STEP 41zb - Inventory download, hints removed, Replacement edit, Customer type/d
     Barcode pieces go back to stock (or repair if Damaged/Faulty); quantity items add back to stock.
   * Tasks: admin tasks reach a sub-admin only when TASK_ASSIGN_ENABLED=true in .env (paid extra). Then give the task to the sub-admin; he can edit/complete/reschedule it with Tasks > Complete/reschedule/edit ticked.
   Server: git pull ; php artisan migrate --force ; php artisan optimize:clear ; sudo systemctl reload php8.4-fpm ; Ctrl+F5
+
+STEP 41zc - Tasks for every login except customer
+  * My Tasks (view / add / edit / complete / reschedule) is now available to Admin and every Sub-admin whatever ticks are set.
+  * The person a task is given to can also edit it. "Download task list" button (CSV) on the Tasks page: manager sees all tasks, others their own.
+  * No migration. Server: git pull ; php artisan optimize:clear ; sudo systemctl reload php8.4-fpm ; Ctrl+F5

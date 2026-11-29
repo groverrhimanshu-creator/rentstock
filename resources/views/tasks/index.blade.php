@@ -4,7 +4,7 @@
 @php($can = fn ($a) => \App\Support\Perm::has('tasks.' . $a))
 @php($team_on = \App\Support\Features::taskAssign())
 @php($qs = ['scope' => $scope, 'who' => $who ?: null])
-<div class="pg"><h2>Tasks<small>A task still open after its due date shows in red, here and on the dashboard</small></h2>@if ($manager || \App\Support\Perm::isAdmin())<a class="ab" href="{{ route('tasks.history') }}">Task history report</a>@endif</div>
+<div class="pg"><h2>Tasks<small>A task still open after its due date shows in red, here and on the dashboard</small></h2><div class="rowx"><a class="ab" href="{{ route('tasks.export') }}">Download task list</a>@if ($manager || \App\Support\Perm::isAdmin())<a class="ab" href="{{ route('tasks.history') }}">Task history report</a>@endif</div></div>
 @if ($errors->any())<div class="msg bad">{{ $errors->first() }}</div>@endif
 @if ($can('create'))
 <div class="cd"><h3>Add a task</h3>
@@ -57,7 +57,7 @@
             @forelse ($rows as $r)
                 @php($late = $r->status === 'open' && $r->due_date < $today)
                 @php($days = (int) \Carbon\Carbon::parse($r->due_date)->diffInDays(\Carbon\Carbon::parse($today)))
-                @php($mineOrBoss = $manager || (int) $r->created_by === $me)
+                @php($mineOrBoss = $manager || (int) $r->created_by === $me || (int) $r->user_id === $me)
                 <tr @if ($late) style="background:rgba(179,38,30,.07)" @endif>
                     <td><b>{{ $r->title }}</b>@if ($r->notes)<br><small class="hint">{{ $r->notes }}</small>@endif @if ($r->moved > 0)<br><small class="hint">moved {{ $r->moved }} time{{ $r->moved === 1 ? '' : 's' }}</small>@endif</td>
                     @if ($team_on)<td>{{ (int) $r->user_id === $me ? 'Me' : $r->assignee }}</td>
