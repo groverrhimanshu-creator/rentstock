@@ -31,6 +31,16 @@
         <div class="tw" style="margin-top:8px;max-height:320px;overflow:auto"><table class="t"><thead><tr><th></th><th>Barcode</th><th>Item</th><th>Config</th><th class="num">Rent / month</th></tr></thead><tbody id="stock-body"></tbody></table></div>
         <p class="hint" id="stock-more"></p>
     </div>
+    <div class="cd"><h3>Items without a barcode (by quantity)</h3>
+        <div class="fg">
+            <label class="f"><span>Item</span><select id="q-item"><option value="">Select</option>@foreach ($qtyItems as $q)<option value="{{ $q->id }}" data-rent="{{ $q->rent_per_month }}" data-max="{{ $q->qty }}">{{ $q->name }}{{ $q->qty !== null ? ' · ' . rtrim(rtrim(number_format((float) $q->qty, 2, '.', ''), '0'), '.') . ' in stock' : '' }}</option>@endforeach</select></label>
+            <label class="f"><span>Quantity</span><input type="number" id="q-qty" min="1" step="1" value="1"></label>
+            <label class="f"><span>Rent / month (each)</span><input type="number" id="q-rent" min="0" step="0.01" value="0"></label>
+            <div style="align-self:end"><button type="button" class="ab solid" id="q-add">Add</button></div>
+        </div>
+        <div class="tw" id="q-table" hidden style="margin-top:8px"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th>Rent / month (each)</th><th></th></tr></thead><tbody id="q-body"></tbody></table></div>
+        <p class="hint">These items have no barcode. They leave stock now, appear on the challan, and are billed on the rental invoice. Bring them back on the Return screen.</p>
+    </div>
     <div class="cd">
         <div class="rowx" style="justify-content:space-between;margin-bottom:10px"><h3 style="margin:0">Selected items (<span id="sel-count">0</span>)</h3><div class="rowx"><button type="button" class="ab sm danger" id="clear" hidden>Clear all</button></div></div>
         <div class="msg" id="sel-empty">No items selected yet.</div>
@@ -48,6 +58,40 @@
     var d = document.getElementById('duration'), b = document.getElementById('retbox'), i = document.getElementById('retdate');
     function sync() { var s = d.value === 'short'; b.hidden = !s; i.disabled = !s; i.required = s; }
     d.addEventListener('change', sync); sync();
+})();
+</script>
+<script>
+(function () {
+    var rows = [], $ = function (id) { return document.getElementById(id); };
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function paint() {
+        $('q-table').hidden = !rows.length;
+        $('q-body').innerHTML = rows.map(function (r, i) {
+            return '<tr><td>' + esc(r.name) + '<input type="hidden" name="qlines[' + i + '][item_id]" value="' + r.id + '"></td>' +
+                '<td class="num"><input class="cell" type="number" min="1" step="1" name="qlines[' + i + '][qty]" data-i="' + i + '" data-f="qty" value="' + esc(r.qty) + '"></td>' +
+                '<td><input class="cell" type="number" min="0" step="0.01" name="qlines[' + i + '][rent]" data-i="' + i + '" data-f="rent" value="' + esc(r.rent) + '"></td>' +
+                '<td><button type="button" class="ab sm danger" data-del="' + i + '">Remove</button></td></tr>';
+        }).join('');
+    }
+    var sel = $('q-item');
+    sel.addEventListener('change', function () { var o = sel.options[sel.selectedIndex]; if (o && o.value) { $('q-rent').value = o.getAttribute('data-rent') || 0; } });
+    $('q-add').addEventListener('click', function () {
+        var o = sel.options[sel.selectedIndex], q = parseInt($('q-qty').value, 10), eb = $('clienterr');
+        function bad(m) { eb.textContent = m; eb.hidden = false; }
+        if (!o || !o.value) { return bad('Choose the item without a barcode.'); }
+        if (!(q >= 1)) { return bad('Enter the quantity.'); }
+        var max = o.getAttribute('data-max');
+        if (max !== '' && max != null && q > parseFloat(max)) { return bad('Only ' + max + ' of ' + o.textContent.split(' · ')[0] + ' in stock.'); }
+        if (rows.some(function (r) { return String(r.id) === String(o.value); })) { return bad('This item is already added. Change its quantity in the list.'); }
+        eb.hidden = true;
+        rows.push({ id: o.value, name: o.textContent.split(' · ')[0], qty: q, rent: $('q-rent').value || 0 });
+        sel.value = ''; $('q-qty').value = 1; $('q-rent').value = 0; paint();
+    });
+    $('q-body').addEventListener('input', function (e) { var i = e.target.getAttribute('data-i'); if (i != null) { rows[i][e.target.getAttribute('data-f')] = e.target.value; } });
+    $('q-body').addEventListener('click', function (e) { var i = e.target.getAttribute('data-del'); if (i != null) { rows.splice(+i, 1); paint(); } });
+    var oq = {!! json_encode(array_values((array) old('qlines', [])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+    oq.forEach(function (r) { var o = sel.querySelector('option[value="' + r.item_id + '"]'); if (o) { rows.push({ id: r.item_id, name: o.textContent.split(' · ')[0], qty: r.qty, rent: r.rent }); } });
+    paint();
 })();
 </script>
 <script>window.RENT = {!! json_encode($rdata, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>

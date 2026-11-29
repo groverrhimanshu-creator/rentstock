@@ -22,7 +22,8 @@ class DashboardController extends Controller
         }
         $due = collect();
         if (Schema::hasTable('devices')) {
-            $c['qty'] = (int) DB::table('item_qty')->sum('qty');
+            $c['qty'] = (int) DB::table('item_qty as q')->join('items as i', 'i.id', '=', 'q.item_id')->where('i.maintain_stock', 1)->sum('q.qty');
+            $c['qty_rent'] = (int) DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')->where('r.kind', 'challan')->where('l.line_kind', 'rent')->whereNull('l.code')->sum(DB::raw('l.qty - l.qty_back'));
             $prefix = Barcodes::prefix();
             $due = DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')->leftJoin('customers as cu', 'cu.id', '=', 'd.customer_id')
                 ->where('d.status', 'rented')->whereNotNull('d.return_by')->orderBy('d.return_by')->limit(5)

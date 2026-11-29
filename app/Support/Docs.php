@@ -40,8 +40,10 @@ class Docs
         foreach ($lines as $l) {
             $k = $l->item_id . '|' . $l->rent;
             $g[$k] ??= ['name' => $l->name, 'hsn' => $l->hsn, 'qty' => 0, 'codes' => []];
-            $g[$k]['qty']++;
-            $g[$k]['codes'][] = (int) $l->code;
+            $g[$k]['qty'] += max(1, (int) $l->qty);
+            if ($l->code !== null) {
+                $g[$k]['codes'][] = (int) $l->code;
+            }
         }
         return array_values($g);
     }
@@ -57,14 +59,16 @@ class Docs
                 $g[$k] = ['cat' => $cat !== '' ? $cat : $l->name, 'models' => [], 'cfgs' => [], 'price' => (float) $l->price, 'gst' => (float) $l->gst_percent, 'hsn' => $l->hsn,
                     'days' => $l->days, 'rate' => (float) $l->rent, 'qty' => 0, 'codes' => []];
             }
-            $g[$k]['qty']++;
+            $g[$k]['qty'] += max(1, (int) $l->qty);
             if (!in_array($l->name, $g[$k]['models'], true)) {
                 $g[$k]['models'][] = $l->name;
             }
             if ($l->config && !in_array($l->config, $g[$k]['cfgs'], true)) {
                 $g[$k]['cfgs'][] = $l->config;
             }
-            $g[$k]['codes'][] = (int) $l->code;
+            if ($l->code !== null) {
+                $g[$k]['codes'][] = (int) $l->code;
+            }
         }
         return array_values($g);
     }

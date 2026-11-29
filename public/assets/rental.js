@@ -160,7 +160,7 @@
 
     $('rf').addEventListener('submit', function (e) {
         if (!$('customer').value) { e.preventDefault(); err('Please choose a customer.'); return; }
-        if (!lines.length) { e.preventDefault(); err('Add at least one item.'); }
+        if (!lines.length && !document.querySelector('#q-body tr')) { e.preventDefault(); err('Add at least one item.'); }
     });
 
     (C.lines || []).forEach(function (l) { if (l.code) { lines.push({ code: +l.code, bc: C.prefix + l.code, name: '', rent: l.rent }); } });

@@ -68,7 +68,7 @@
         <thead><tr><th>#</th><th>Item</th><th>HSN/SAC</th><th class="num">Qty</th><th>Barcodes</th></tr></thead>
         <tbody>
             @foreach ($groups as $i => $g)
-                <tr><td>{{ $i + 1 }}</td><td><b>{{ $g['name'] }}</b></td><td>{{ $g['hsn'] }}</td><td class="num">{{ $g['qty'] }} Nos</td><td><span class="codes">{{ implode(', ', array_map(fn ($c) => Barcodes::text($c), $g['codes'])) }}</span></td></tr>
+                <tr><td>{{ $i + 1 }}</td><td><b>{{ $g['name'] }}</b></td><td>{{ $g['hsn'] }}</td><td class="num">{{ $g['qty'] }} Nos</td><td><span class="codes">{{ $g['codes'] ? implode(', ', array_map(fn ($c) => Barcodes::text($c), $g['codes'])) : 'No barcode (by quantity)' }}</span></td></tr>
             @endforeach
             <tr class="tot"><td></td><td><b>Total items</b></td><td></td><td class="num"><b>{{ $count }}</b></td><td></td></tr>
         </tbody>

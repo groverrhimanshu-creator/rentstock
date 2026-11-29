@@ -619,3 +619,20 @@ STEP 41y - supplier payments on the Purchase report
  the report shows Paid and Balance per bill and in the summary, and lists / removes the supplier's payments when a supplier is chosen.
  Bill total for Balance is rounded to the nearest rupee (same as the purchase screen). NEW MIGRATION 000024 (purchase_payments).
  Server: git pull, php artisan migrate --force, php artisan optimize:clear, sudo systemctl reload php8.4-fpm, Ctrl+F5.
+
+
+STEP 41z - items WITHOUT a barcode on rent
+ - Rental challan: new block "Items without a barcode (by quantity)": item, quantity, rent/month each. Stock is deducted; shown on the challan; deleting the challan puts it back.
+ - Return: items without a barcode are listed with "Out now"; type how many came back (partial is fine). Good = back into stock, Damaged = not added back (note needed). Deleting the return reverses it.
+ - Rental invoice (Sale > Rental invoice): these items are billed like pieces (quantity x rent for the days out, price each editable); the "Also bill pieces returned" option applies to them too.
+ - Stock check shows the quantity out on rent; Dashboard: "Quantity items in stock" counts only items that are counted in stock, plus a new "Quantity items on rent" card.
+ NEW MIGRATION 000025 (rental_lines.qty_back, src_line_id, rental_qty_returns).
+ Not covered: the customer's own login and the "Customers with active assets" report still list barcoded pieces only.
+ Server: git pull, php artisan migrate --force, php artisan optimize:clear, sudo systemctl reload php8.4-fpm, Ctrl+F5.
+
+STEP 41za - Edit Return
+  Return page now has an Edit button (permission "Return > Edit" on the Users page; admin has it always).
+  You can change condition (Good/Damaged), reason, note and notes; quantity for items without a barcode.
+  Good<->Damaged moves the piece between stock and repair, only if it has not moved since the return.
+  Server: git pull ; php artisan optimize:clear ; sudo systemctl reload php8.4-fpm ; Ctrl+F5
+  (no migration). Tick "Edit" for sub-admins under Return in Users.

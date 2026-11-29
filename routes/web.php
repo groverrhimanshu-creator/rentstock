@@ -146,6 +146,8 @@ Route::middleware(['auth', 'role'])->group(function () {
         Route::get('/return/new', [ReturnController::class, 'create'])->middleware('perm:return.create')->name('return.create');
         Route::get('/return/items', [ReturnController::class, 'items'])->middleware('perm:return.create')->name('return.items');
         Route::post('/return', [ReturnController::class, 'store'])->middleware('perm:return.create')->name('return.store');
+        Route::get('/return/{id}/edit', [ReturnController::class, 'edit'])->whereNumber('id')->middleware('perm:return.edit')->name('return.edit');
+        Route::put('/return/{id}', [ReturnController::class, 'update'])->whereNumber('id')->middleware('perm:return.edit')->name('return.update');
         Route::delete('/return/{id}', [ReturnController::class, 'destroy'])->whereNumber('id')->middleware('perm:return.delete')->name('return.destroy');
 
         // Replacement

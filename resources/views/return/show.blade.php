@@ -2,6 +2,9 @@
 @section('title', 'Return ' . $r->no)
 @section('content')
 <div class="pg"><h2>Return {{ $r->no }}<small>{{ \Carbon\Carbon::parse($r->created_at)->format('d/m/Y') }}</small></h2><div class="rowx">
+    @if (\App\Support\Perm::has('return.edit'))
+        <a class="ab" href="{{ route('return.edit', $r->id) }}">Edit</a>
+    @endif
     @if (\App\Support\Perm::has('return.delete'))
         @include('partials.delete-btn', ['action' => route('return.destroy', $r->id), 'what' => 'return', 'confirm' => 'Delete return ' . $r->no . '? Its items go back on rent with the customer. This cannot be undone.'])
     @endif
@@ -22,6 +25,14 @@
             @endforeach
         </tbody>
     </table>
+    @if ($qlines->count())
+        <h5 style="margin:14px 0 6px">Items without a barcode</h5>
+        <table><thead><tr><th>#</th><th>Item</th><th class="num">Qty back</th><th>Condition</th><th>Reason</th><th>Note</th></tr></thead><tbody>
+            @foreach ($qlines as $i => $q)
+                <tr><td>{{ $i + 1 }}</td><td><b>{{ $q->model }}</b></td><td class="num">{{ $q->qty }}</td><td>{{ $q->cond === 'Damaged' ? 'Damaged/Faulty' : $q->cond }}</td><td>{{ $q->reason ?: '-' }}</td><td>{{ $q->note ?: '-' }}</td></tr>
+            @endforeach
+        </tbody></table>
+    @endif
     @if ($r->notes)<p style="margin-top:10px"><b>Notes:</b> {{ $r->notes }}</p>@endif
     <div class="three" style="margin-top:14px"><div><h5>DC copy</h5>@include('partials.dc-cell', ['kind' => 'return', 'id' => $r->id, 'file' => $r->dc_file])</div></div>
 </div>

@@ -76,7 +76,8 @@ class StockController extends Controller
                 (select count(*) from devices d where d.item_id = i.id and d.status = 'in_stock') as n_in,
                 (select count(*) from devices d where d.item_id = i.id and d.status = 'rented') as n_rent,
                 (select count(*) from devices d where d.item_id = i.id and d.status = 'repair') as n_rep,
-                (select count(*) from devices d where d.item_id = i.id and d.status = 'sold') as n_sold");
+                (select count(*) from devices d where d.item_id = i.id and d.status = 'sold') as n_sold,
+                (select coalesce(sum(l.qty - l.qty_back), 0) from rental_lines l join rentals rr on rr.id = l.rental_id where l.item_id = i.id and l.code is null and l.line_kind = 'rent' and rr.kind = 'challan') as q_rent");
         if ($q !== '') {
             $like = '%' . $q . '%';
             $query->where(function ($w) use ($like) {

@@ -196,7 +196,19 @@ class SaleController extends Controller
             }
             $prices[$code] = round((float) $price, 2);
         }
-        if (!$prices) {
+        $qprices = [];
+        foreach ((array) $request->input('qrent', []) as $l) {
+            $lid = (int) ($l['id'] ?? 0);
+            $price = (string) ($l['price'] ?? '');
+            if (!$lid) {
+                continue;
+            }
+            if ($price === '' || !is_numeric($price) || (float) $price < 0) {
+                return $fail('Every line needs an amount (zero or more).');
+            }
+            $qprices[$lid] = round((float) $price, 2);
+        }
+        if (!$prices && !$qprices) {
             return $fail('Add at least one item.');
         }
         // Items sold on the same invoice (optional).
@@ -213,7 +225,7 @@ class SaleController extends Controller
         }
         try {
             $id = Rentals::createInvoice([
-                'customer_id' => $customerId, 'period_from' => $from, 'period_to' => $to, 'prices' => $prices, 'sale_lines' => $sale, 'full' => $request->boolean('full'),
+                'customer_id' => $customerId, 'period_from' => $from, 'period_to' => $to, 'prices' => $prices, 'qprices' => $qprices, 'incl' => $request->boolean('incl'), 'sale_lines' => $sale, 'full' => $request->boolean('full'),
                 'type' => $request->input('type') === 'Bill of supply' ? 'Bill of supply' : 'GST',
                 'pay_mode' => in_array($request->input('pay_mode'), ['Cash', 'Cheque/Online', 'Credit'], true) ? $request->input('pay_mode') : 'Cash',
                 'remark' => mb_substr(trim((string) $request->input('remark', '')), 0, 255),

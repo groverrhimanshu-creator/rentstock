@@ -9,6 +9,7 @@
         ['warn', 'Overdue returns', $c['overdue'], 'reports', 'alert'],
         ['wrench', 'In repair', $c['repair'], 'inv:repair', ''],
         ['bars', 'Quantity items in stock', $c['qty'], 'inv:', ''],
+        ['rent', 'Quantity items on rent', $c['qty_rent'] ?? 0, 'inv:', ''],
         ['warn', 'Payments overdue', $c['pay_overdue'], 'payments', 'alert'],
         ['warn', 'My tasks overdue', $c['tasks_overdue'], 'tasks', $c['tasks_overdue'] > 0 ? 'alert' : ''],
     ];

@@ -44,6 +44,15 @@ class Moves
             ->map(fn ($r) => ['code' => (int) $r->code, 'bc' => $prefix . $r->code, 'model' => $r->model, 'config' => $r->config, 'rented_at' => $r->rented_at ? substr($r->rented_at, 0, 10) : '', 'challan' => (string) $r->rent_no])->all();
     }
 
+    /* Items without a barcode that are out with a customer: one row per challan line, with what is still out. */
+    public static function onRentQty(int $customerId): array
+    {
+        return DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')->join('items as i', 'i.id', '=', 'l.item_id')
+            ->where('r.kind', 'challan')->where('r.customer_id', $customerId)->where('l.line_kind', 'rent')->whereNull('l.code')->whereRaw('l.qty > l.qty_back')
+            ->orderBy('l.id')->get(['l.id', 'l.qty', 'l.qty_back', 'l.from_at', 'r.no', 'i.name'])
+            ->map(fn ($x) => ['id' => (int) $x->id, 'model' => $x->name, 'out' => (int) $x->qty - (int) $x->qty_back, 'rented_at' => substr((string) $x->from_at, 0, 10), 'challan' => (string) $x->no])->all();
+    }
+
     /*
      * $d: customer_id, notes, items => [['code' => int, 'cond' => 'Good'|'Damaged', 'reason' => string, 'note' => string]]
      * Good pieces go back to stock, damaged ones go to repair. Returns the new return id.
@@ -55,6 +64,7 @@ class Moves
             if (!$customer) {
                 throw new RuntimeException('Please choose a customer.');
             }
+            $qitems = $d['qitems'] ?? [];   // [['line' => rental line id, 'qty' => int, 'cond' => Good|Damaged, 'reason' => str, 'note' => str]]
             $codes = array_column($d['items'], 'code');
             $devs = DB::table('devices')->whereIn('code', $codes)->lockForUpdate()->get(['code', 'status', 'customer_id'])->keyBy('code');
             foreach ($d['items'] as $it) {
@@ -63,8 +73,19 @@ class Moves
                     throw new RuntimeException(self::bc($it['code']) . ' is not on rent with this customer.');
                 }
             }
+            $qlines = $qitems ? DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')->whereIn('l.id', array_column($qitems, 'line'))->where('r.kind', 'challan')->where('r.customer_id', $customer->id)
+                ->whereNull('l.code')->lockForUpdate()->get(['l.id', 'l.item_id', 'l.qty', 'l.qty_back'])->keyBy('id') : collect();
+            foreach ($qitems as $q) {
+                $ql = $qlines[$q['line']] ?? null;
+                if (!$ql) {
+                    throw new RuntimeException('One of the items without a barcode is not on rent with this customer.');
+                }
+                if ($q['qty'] < 1 || $q['qty'] > (int) $ql->qty - (int) $ql->qty_back) {
+                    throw new RuntimeException('You are returning more than is out with the customer for ' . (string) DB::table('items')->where('id', $ql->item_id)->value('name') . ' (' . ((int) $ql->qty - (int) $ql->qty_back) . ' out).');
+                }
+            }
             $reasons = [];
-            foreach ($d['items'] as $it) {
+            foreach (array_merge($d['items'], $qitems) as $it) {
                 if ($it['reason'] !== '' && !in_array($it['reason'], $reasons, true)) {
                     $reasons[] = $it['reason'];
                 }
@@ -82,6 +103,17 @@ class Moves
                 $text = 'Returned by ' . $customer->name . ' · return ' . $no . ($it['reason'] !== '' ? ' · ' . $it['reason'] : '') . ($damaged ? ' · damaged, sent to repair' : '');
                 $hid = self::history($it['code'], $text, $userId, $now);
                 DB::table('return_lines')->insert(['return_id' => $rid, 'code' => $it['code'], 'cond' => $it['cond'], 'reason' => $it['reason'], 'note' => $it['note'], 'hist_id' => $hid]);
+            }
+            foreach ($qitems as $q) {
+                $ql = $qlines[$q['line']];
+                DB::table('rental_lines')->where('id', $ql->id)->update(['qty_back' => (int) $ql->qty_back + $q['qty']]);
+                DB::table('rental_qty_returns')->insert(['rental_line_id' => $ql->id, 'return_id' => $rid, 'qty' => $q['qty'], 'cond' => $q['cond'], 'reason' => $q['reason'], 'note' => $q['note'], 'created_at' => $now]);
+                if ($q['cond'] !== 'Damaged') {
+                    Rentals::giveQty((int) $ql->item_id, $q['qty']);   // good pieces go back into stock; damaged ones are not counted
+                }
+                if ((int) $ql->qty_back + $q['qty'] >= (int) $ql->qty) {
+                    DB::table('rental_lines')->where('id', $ql->id)->update(['returned_at' => $now, 'return_id' => $rid]);
+                }
             }
             // close the open lines of the challans (never the lines of a rental invoice)
             DB::table('rental_lines')->whereIn('code', $codes)->whereNull('returned_at')
@@ -109,10 +141,91 @@ class Moves
         if ($moved) {
             return 'Return ' . $r->no . ' cannot be deleted. ' . $moved . ' of its items have been rented, sold, repaired or changed since they came back.';
         }
-        if (DB::table('rental_lines')->where('return_id', $id)->count() < $lines->count()) {
+        foreach (DB::table('rental_qty_returns as q')->join('rental_lines as l', 'l.id', '=', 'q.rental_line_id')->where('q.return_id', $id)->get(['q.qty', 'q.cond', 'l.item_id']) as $q) {
+            if ($q->cond !== 'Damaged' && (float) DB::table('item_qty')->where('item_id', $q->item_id)->value('qty') + 0.0001 < $q->qty && !isset(Stock::unstocked([(int) $q->item_id])[(int) $q->item_id])) {
+                return 'Return ' . $r->no . ' cannot be deleted. Items without a barcode that came back in it have been used from stock since.';
+            }
+        }
+        if (DB::table('rental_lines')->where('return_id', $id)->whereNotNull('code')->count() < $lines->count()) {
             return 'Return ' . $r->no . ' cannot be deleted. The challan it belongs to was changed.';
         }
         return null;
+    }
+
+    /*
+     * Edit a saved return. $d: notes, items => [code => [cond, reason, note]], qitems => [qty-return row id => [qty, cond, reason, note]]
+     * Changing Good <-> Damaged moves the piece between stock and repair, but only while it has not moved on since the return.
+     */
+    public static function updateReturn(int $id, array $d, ?int $userId): void
+    {
+        DB::transaction(function () use ($id, $d, $userId) {
+            $r = DB::table('returns as r')->join('customers as c', 'c.id', '=', 'r.customer_id')->where('r.id', $id)->lockForUpdate()->first(['r.id', 'r.no', 'c.name']);
+            if (!$r) {
+                throw new RuntimeException('That return was not found.');
+            }
+            $now = now();
+            $lines = DB::table('return_lines')->where('return_id', $id)->get();
+            if ($lines->count()) {
+                DB::table('devices')->whereIn('code', $lines->pluck('code')->all())->lockForUpdate()->pluck('code');
+            }
+            $reasons = [];
+            foreach ($lines as $l) {
+                $x = $d['items'][$l->code] ?? null;
+                $cond = $x ? $x['cond'] : $l->cond;
+                $reason = $x ? $x['reason'] : $l->reason;
+                $note = $x ? $x['note'] : $l->note;
+                if ($cond === 'Damaged' && $note === '') {
+                    throw new RuntimeException('Please write a note for each Damaged/Faulty item (' . self::bc((int) $l->code) . ').');
+                }
+                $hid = $l->hist_id;
+                if ($cond !== $l->cond) {
+                    $st = DB::table('devices')->where('code', $l->code)->value('status');
+                    if (!in_array($st, ['in_stock', 'repair'], true) || self::movedAfter((int) $l->code, $l->hist_id ? (int) $l->hist_id : null)) {
+                        throw new RuntimeException(self::bc((int) $l->code) . ' has been rented, sold, repaired or changed since it came back, so its condition cannot be changed here.');
+                    }
+                    DB::table('devices')->where('code', $l->code)->update(['status' => $cond === 'Damaged' ? 'repair' : 'in_stock']);
+                    $hid = self::history((int) $l->code, 'Return ' . $r->no . ' edited · condition ' . ($l->cond === 'Damaged' ? 'Damaged' : 'Good') . ' → ' . ($cond === 'Damaged' ? 'Damaged, sent to repair' : 'Good, back in stock'), $userId, $now);
+                }
+                DB::table('return_lines')->where('id', $l->id)->update(['cond' => $cond, 'reason' => $reason, 'note' => $note, 'hist_id' => $hid]);
+                if ($reason !== '' && !in_array($reason, $reasons, true)) {
+                    $reasons[] = $reason;
+                }
+            }
+            foreach (DB::table('rental_qty_returns')->where('return_id', $id)->get() as $q) {
+                $x = $d['qitems'][$q->id] ?? null;
+                $qty = $x ? (int) $x['qty'] : (int) $q->qty;
+                $cond = $x ? $x['cond'] : $q->cond;
+                $reason = $x ? $x['reason'] : $q->reason;
+                $note = $x ? $x['note'] : $q->note;
+                $ql = DB::table('rental_lines')->where('id', $q->rental_line_id)->lockForUpdate()->first(['id', 'item_id', 'qty', 'qty_back']);
+                if (!$ql) {
+                    throw new RuntimeException('The challan line of one of the items was changed, so this return cannot be edited.');
+                }
+                $others = (int) $ql->qty_back - (int) $q->qty;
+                if ($qty < 1 || $qty > (int) $ql->qty - $others) {
+                    throw new RuntimeException('Quantity for ' . (string) DB::table('items')->where('id', $ql->item_id)->value('name') . ' must be between 1 and ' . ((int) $ql->qty - $others) . '.');
+                }
+                if ($cond === 'Damaged' && $note === '') {
+                    throw new RuntimeException('Please write a note for each Damaged/Faulty item without a barcode.');
+                }
+                $delta = ($cond === 'Damaged' ? 0 : $qty) - ($q->cond === 'Damaged' ? 0 : (int) $q->qty);
+                if ($delta > 0) {
+                    Rentals::giveQty((int) $ql->item_id, $delta);
+                } elseif ($delta < 0) {
+                    Rentals::takeQty((int) $ql->item_id, -$delta);
+                }
+                $back = $others + $qty;
+                DB::table('rental_lines')->where('id', $ql->id)->update($back >= (int) $ql->qty
+                    ? ['qty_back' => $back, 'returned_at' => $now, 'return_id' => $id]
+                    : ['qty_back' => $back, 'returned_at' => null, 'return_id' => null]);
+                DB::table('rental_qty_returns')->where('id', $q->id)->update(['qty' => $qty, 'cond' => $cond, 'reason' => $reason, 'note' => $note]);
+                if ($reason !== '' && !in_array($reason, $reasons, true)) {
+                    $reasons[] = $reason;
+                }
+            }
+            DB::table('returns')->where('id', $id)->update(['reason' => mb_substr(implode(', ', $reasons), 0, 255), 'notes' => mb_substr((string) ($d['notes'] ?? ''), 0, 500)]);
+            Audit::log('update', 'return', $r->no, 'Return edited · customer ' . $r->name);
+        });
     }
 
     /* Deletes a return: its pieces go back on rent with the customer, as before. */
@@ -131,12 +244,22 @@ class Moves
                 throw new RuntimeException($m);
             }
             $now = now();
-            $lines = DB::table('rental_lines as l')->join('rentals as c', 'c.id', '=', 'l.rental_id')->where('l.return_id', $id)->get(['l.id', 'l.code', 'l.from_at', 'c.no', 'c.return_by']);
+            $lines = DB::table('rental_lines as l')->join('rentals as c', 'c.id', '=', 'l.rental_id')->where('l.return_id', $id)->whereNotNull('l.code')->get(['l.id', 'l.code', 'l.from_at', 'c.no', 'c.return_by']);
             foreach ($lines as $l) {
                 DB::table('devices')->where('code', $l->code)->update(['status' => 'rented', 'customer_id' => $r->customer_id, 'rented_at' => $l->from_at, 'return_by' => $l->return_by, 'rent_no' => $l->no]);
                 DB::table('rental_lines')->where('id', $l->id)->update(['returned_at' => null, 'return_id' => null]);
                 self::history((int) $l->code, 'Return cancelled · return ' . $r->no . ' deleted, back on rent with ' . $r->name, $userId, $now);
             }
+            foreach (DB::table('rental_qty_returns')->where('return_id', $id)->get() as $q) {
+                $ql = DB::table('rental_lines')->where('id', $q->rental_line_id)->lockForUpdate()->first(['id', 'item_id', 'qty_back']);
+                if ($ql) {
+                    DB::table('rental_lines')->where('id', $ql->id)->update(['qty_back' => max(0, (int) $ql->qty_back - (int) $q->qty), 'returned_at' => null, 'return_id' => null]);
+                    if ($q->cond !== 'Damaged') {
+                        Rentals::takeQty((int) $ql->item_id, (int) $q->qty);
+                    }
+                }
+            }
+            DB::table('rental_qty_returns')->where('return_id', $id)->delete();
             DcCopy::purge('returns', $id);
             DB::table('returns')->where('id', $id)->delete();   // the lines go with it
             Audit::log('delete', 'return', $r->no, 'Customer ' . $r->name . ' · ' . count($codes) . ' pieces back on rent');

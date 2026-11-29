@@ -27,6 +27,27 @@ class Rentals
         }
     }
 
+    /* Quantity items (no barcode): take from / give back to stock. Items that are not counted in stock are left alone. */
+    public static function takeQty(int $itemId, int $qty): void
+    {
+        if ($qty <= 0 || isset(Stock::unstocked([$itemId])[$itemId])) {
+            return;
+        }
+        $have = (float) DB::table('item_qty')->where('item_id', $itemId)->lockForUpdate()->value('qty');
+        if ($have + 0.0001 < $qty) {
+            throw new RuntimeException((string) DB::table('items')->where('id', $itemId)->value('name') . ': only ' . rtrim(rtrim(number_format($have, 2, '.', ''), '0'), '.') . ' in stock, ' . $qty . ' needed.');
+        }
+        DB::table('item_qty')->where('item_id', $itemId)->update(['qty' => DB::raw('qty - ' . (int) $qty)]);
+    }
+
+    public static function giveQty(int $itemId, int $qty): void
+    {
+        if ($qty <= 0 || isset(Stock::unstocked([$itemId])[$itemId])) {
+            return;
+        }
+        DB::statement('INSERT INTO item_qty (item_id, qty) VALUES (?, ?) ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)', [$itemId, $qty]);
+    }
+
     /* ---------------------------------------------------------------- challan */
 
     /*
@@ -40,6 +61,10 @@ class Rentals
             if (!$customer) {
                 throw new RuntimeException('Please choose a customer.');
             }
+            $qlines = $d['qlines'] ?? [];
+            if (!$d['lines'] && !$qlines) {
+                throw new RuntimeException('Add at least one item.');
+            }
             $codes = array_column($d['lines'], 'code');
             $devs = DB::table('devices')->whereIn('code', $codes)->lockForUpdate()->get(['code', 'item_id', 'status'])->keyBy('code');
             foreach ($d['lines'] as $l) {
@@ -49,6 +74,12 @@ class Rentals
                 }
                 if ($dv->status !== 'in_stock') {
                     throw new RuntimeException(Barcodes::text($l['code']) . ' is ' . strtolower(Stock::STATUS[$dv->status][0] ?? $dv->status) . ', not in stock.');
+                }
+            }
+            $qitems = DB::table('items')->whereIn('id', array_column($qlines, 'item_id'))->where('tracked', 0)->get(['id', 'hsn', 'gst_percent'])->keyBy('id');
+            foreach ($qlines as $q) {
+                if (!isset($qitems[$q['item_id']])) {
+                    throw new RuntimeException('One of the items without a barcode was not found.');
                 }
             }
             $items = DB::table('items')->whereIn('id', $devs->pluck('item_id')->unique()->all())->get(['id', 'hsn', 'gst_percent'])->keyBy('id');
@@ -69,12 +100,21 @@ class Rentals
                 ];
                 $hist[] = ['code' => $l['code'], 'at' => $now, 'text' => 'Rented to ' . $customer->name . ' · challan ' . $no, 'user_id' => $userId];
             }
+            foreach ($qlines as $q) {
+                self::takeQty((int) $q['item_id'], (int) $q['qty']);
+                $lines[] = [
+                    'rental_id' => $rid, 'code' => null, 'item_id' => $q['item_id'], 'qty' => (int) $q['qty'], 'rent' => $q['rent'],
+                    'gst_percent' => $qitems[$q['item_id']]->gst_percent, 'hsn' => config('rentstock.rent_sac', '997315'), 'from_at' => $now,
+                ];
+            }
             foreach (array_chunk($lines, 500) as $chunk) {
                 DB::table('rental_lines')->insert($chunk);
             }
-            DB::table('devices')->whereIn('code', $codes)->update([
-                'status' => 'rented', 'customer_id' => $customer->id, 'rented_at' => $now, 'return_by' => $d['return_by'] ?: null, 'rent_no' => $no,
-            ]);
+            if ($codes) {
+                DB::table('devices')->whereIn('code', $codes)->update([
+                    'status' => 'rented', 'customer_id' => $customer->id, 'rented_at' => $now, 'return_by' => $d['return_by'] ?: null, 'rent_no' => $no,
+                ]);
+            }
             self::addHistory($hist);
             Audit::created('rental challan', 'rentals', (int) $rid);
             return $rid;
@@ -90,6 +130,9 @@ class Rentals
         }
         if (DB::table('rental_lines')->where('rental_id', $id)->whereNotNull('returned_at')->exists()) {
             return 'Challan ' . $r->no . ' cannot be deleted. Some of its items have already come back or were replaced.';
+        }
+        if (DB::table('rental_lines')->where('rental_id', $id)->where('qty_back', '>', 0)->exists()) {
+            return 'Challan ' . $r->no . ' cannot be deleted. Some of its items without a barcode have already come back.';
         }
         $out = DB::table('rental_lines as l')->join('devices as d', 'd.code', '=', 'l.code')->where('l.rental_id', $id)
             ->where(function ($w) use ($r) {
@@ -115,12 +158,15 @@ class Rentals
             if (!$r) {
                 throw new RuntimeException('That challan was not found.');
             }
-            $codes = DB::table('rental_lines')->where('rental_id', $id)->pluck('code')->all();
+            $codes = DB::table('rental_lines')->where('rental_id', $id)->whereNotNull('code')->pluck('code')->all();
             if ($codes) {
                 DB::table('devices')->whereIn('code', $codes)->lockForUpdate()->pluck('code');
             }
             if ($m = self::challanDeleteBlocker($id)) {
                 throw new RuntimeException($m);
+            }
+            foreach (DB::table('rental_lines')->where('rental_id', $id)->whereNull('code')->get(['item_id', 'qty']) as $ql) {
+                self::giveQty((int) $ql->item_id, (int) $ql->qty);   // items without a barcode go back into stock
             }
             if ($codes) {
                 DB::table('devices')->whereIn('code', $codes)->update(['status' => 'in_stock', 'customer_id' => null, 'rented_at' => null, 'return_by' => null, 'rent_no' => null]);
@@ -136,6 +182,9 @@ class Rentals
     /* Why one line of a challan cannot be taken off it, or null when it can. */
     public static function lineRemoveBlocker(object $r, object $l): ?string
     {
+        if ($l->code === null) {
+            return 'Items without a barcode come back through the Return screen.';
+        }
         $bc = Barcodes::text((int) $l->code);
         if ($l->returned_at !== null || $l->open_replacement_id !== null || $l->close_replacement_id !== null) {
             return $bc . ' has already come back or was part of a replacement, so it cannot be taken off this challan.';
@@ -173,6 +222,9 @@ class Rentals
                 $lines = DB::table('rental_lines')->where('rental_id', $id)->whereIn('id', $remove)->lockForUpdate()->get();
                 DB::table('devices')->whereIn('code', $lines->pluck('code')->all())->lockForUpdate()->pluck('code');
                 foreach ($lines as $l) {
+                    if ($l->code === null) {
+                        throw new RuntimeException('Items without a barcode cannot be taken off a challan here. Return them on the Return screen.');
+                    }
                     if ($m = self::lineRemoveBlocker($r, $l)) {
                         throw new RuntimeException($m);
                     }
@@ -224,7 +276,7 @@ class Rentals
             DB::table('rentals')->where('id', $id)->update(['type' => $d['type'], 'pay_mode' => $d['pay_mode'], 'remark' => $d['remark'], 'return_by' => $d['return_by'] ?: null]);
             if (($r->return_by ?: null) !== ($d['return_by'] ?: null)) {
                 // pieces still out on this challan follow the new expected return date
-                $codes = DB::table('rental_lines')->where('rental_id', $id)->whereNull('returned_at')->pluck('code')->all();
+                $codes = DB::table('rental_lines')->where('rental_id', $id)->whereNull('returned_at')->whereNotNull('code')->pluck('code')->all();
                 if ($codes) {
                     DB::table('devices')->whereIn('code', $codes)->where('rent_no', $r->no)->update(['return_by' => $d['return_by'] ?: null]);
                 }
@@ -278,6 +330,60 @@ class Rentals
         return $rows;
     }
 
+    /*
+     * Items without a barcode (by quantity) that are out on rent, for a billing period. One row per challan line:
+     * ['qline', 'item_id', 'name', 'cat', 'qty' (units billed), 'days' (average days out per unit), 'P', 'rate' (per unit per month), 'price' (each, for the period), 'returned' (units back)].
+     * Same rules as RentMath::billLines: months = period / 30.44 days (at least 1); $full charges from the first day of the period.
+     * $includeReturned = false: units that came back are left out (only what is still with the customer is billed).
+     */
+    public static function qtyBill(int $customerId, string $from, string $to, bool $full = true, bool $includeReturned = true): array
+    {
+        $f = RentMath::dayNo($from);
+        $t = RentMath::dayNo($to);
+        if ($t < $f) {
+            return [];
+        }
+        $P = $t - $f + 1;
+        $months = max(1, (int) round($P / 30.4375));
+        $lines = DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as ct', 'ct.id', '=', 'i.category_id')
+            ->where('r.kind', 'challan')->where('r.customer_id', $customerId)->where('l.line_kind', 'rent')->whereNull('l.code')
+            ->orderBy('l.id')->get(['l.id', 'l.item_id', 'l.qty', 'l.qty_back', 'l.rent', 'l.from_at', 'i.name', 'ct.name as cat']);
+        $rets = DB::table('rental_qty_returns')->whereIn('rental_line_id', $lines->pluck('id')->all() ?: [0])->orderBy('id')->get(['rental_line_id', 'qty', 'created_at'])->groupBy('rental_line_id');
+        $out = [];
+        foreach ($lines as $l) {
+            $segStart = RentMath::dayNo((string) $l->from_at);
+            if ($segStart > $t) {
+                continue;
+            }
+            $start = $full ? $f : max($segStart, $f);
+            $unitDays = 0;
+            $units = 0;
+            $back = 0;
+            foreach ($rets[$l->id] ?? [] as $rt) {
+                $back += (int) $rt->qty;
+                if ($includeReturned) {
+                    $end = min(RentMath::dayNo((string) $rt->created_at) + 1, $t + 1);
+                    $unitDays += max(0, $end - $start) * (int) $rt->qty;
+                    $units += (int) $rt->qty;
+                }
+            }
+            $left = max(0, (int) $l->qty - $back);
+            $unitDays += max(0, $t + 1 - $start) * $left;
+            $units += $left;
+            if ($units <= 0 || $unitDays <= 0) {
+                continue;
+            }
+            $rate = (float) $l->rent;
+            $price = Tax::r2($rate * $months * ($unitDays / $units) / $P);
+            if ($price <= 0) {
+                continue;
+            }
+            $out[] = ['qline' => (int) $l->id, 'item_id' => (int) $l->item_id, 'name' => $l->name, 'cat' => (string) ($l->cat ?? ''), 'qty' => $units, 'days' => (int) round($unitDays / $units),
+                'P' => $P, 'rate' => $rate, 'price' => $price, 'returned' => $back];
+        }
+        return $out;
+    }
+
     /* The first rental invoice that already bills one of $codes for dates inside the period, or null. */
     public static function overlapping(int $customerId, array $codes, string $from, string $to): ?string
     {
@@ -303,22 +409,34 @@ class Rentals
                 throw new RuntimeException('Please choose a customer.');
             }
             $rows = array_values(array_filter(self::billLines($customer->id, $d['period_from'], $d['period_to'], !empty($d['full'])), fn ($x) => isset($d['prices'][$x['code']])));
-            if (!$rows) {
+            $qprices = $d['qprices'] ?? [];
+            $qrows = $qprices ? array_values(array_filter(self::qtyBill($customer->id, $d['period_from'], $d['period_to'], !empty($d['full']), !empty($d['incl'])), fn ($x) => isset($qprices[$x['qline']]))) : [];
+            if (!$rows && !$qrows) {
                 throw new RuntimeException('Nothing to bill. No items were on rent with this customer in that period.');
             }
-            if ($no = self::overlapping($customer->id, array_column($rows, 'code'), $d['period_from'], $d['period_to'])) {
+            if ($rows && ($no = self::overlapping($customer->id, array_column($rows, 'code'), $d['period_from'], $d['period_to']))) {
                 throw new RuntimeException('Rental invoice ' . $no . ' already bills this customer for some of these items in these dates. Remove those items from the list, or ask the Admin to delete that invoice first.');
+            }
+            if ($qrows) {
+                $dup = DB::table('rentals as r')->join('rental_lines as l', 'l.rental_id', '=', 'r.id')->where('r.kind', 'invoice')->where('r.customer_id', $customer->id)
+                    ->whereIn('l.src_line_id', array_column($qrows, 'qline'))->whereDate('r.period_from', '<=', $d['period_to'])->whereDate('r.period_to', '>=', $d['period_from'])->orderBy('r.id')->value('r.no');
+                if ($dup) {
+                    throw new RuntimeException('Rental invoice ' . $dup . ' already bills this customer for some of the items without a barcode in these dates. Remove them from the list, or ask the Admin to delete that invoice first.');
+                }
             }
             $sale = $d['sale_lines'] ?? [];
             if ($sale) {
                 Sales::checkLines($sale);
             }
             $mode = Tax::mode((string) $customer->state_code, $d['type'], self::companyState());
-            $ids = array_unique(array_merge(array_column($rows, 'item_id'), array_column($sale, 'item_id')));
+            $ids = array_unique(array_merge(array_column($rows, 'item_id'), array_column($qrows, 'item_id'), array_column($sale, 'item_id')));
             $items = DB::table('items')->whereIn('id', $ids)->get(['id', 'hsn', 'gst_percent'])->keyBy('id');
             $calc = [];
             foreach ($rows as $x) {
                 $calc[] = ['qty' => 1, 'price' => $d['prices'][$x['code']], 'gst' => (float) $items[$x['item_id']]->gst_percent];
+            }
+            foreach ($qrows as $x) {
+                $calc[] = ['qty' => $x['qty'], 'price' => $qprices[$x['qline']], 'gst' => (float) $items[$x['item_id']]->gst_percent];
             }
             foreach ($sale as $l) {
                 $calc[] = ['qty' => $l['qty'], 'price' => $l['price'], 'gst' => (float) $items[$l['item_id']]->gst_percent];
@@ -338,6 +456,13 @@ class Rentals
                 $lines[] = [
                     'rental_id' => $rid, 'line_kind' => 'rent', 'qty' => 1, 'code' => $x['code'], 'item_id' => $x['item_id'], 'rent' => $x['rate'], 'price' => $d['prices'][$x['code']],
                     'days' => $x['days'], 'period_days' => $x['P'], 'gst_percent' => $it->gst_percent, 'hsn' => config('rentstock.rent_sac', '997315'),
+                ];
+            }
+            foreach ($qrows as $x) {
+                $it = $items[$x['item_id']];
+                $lines[] = [
+                    'rental_id' => $rid, 'line_kind' => 'rent', 'qty' => $x['qty'], 'code' => null, 'item_id' => $x['item_id'], 'rent' => $x['rate'], 'price' => $qprices[$x['qline']],
+                    'days' => $x['days'], 'period_days' => $x['P'], 'gst_percent' => $it->gst_percent, 'hsn' => config('rentstock.rent_sac', '997315'), 'src_line_id' => $x['qline'],
                 ];
             }
             foreach ($sale as $l) {

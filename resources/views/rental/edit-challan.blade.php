@@ -21,7 +21,7 @@
             <thead><tr><th>Barcode</th><th>Item</th><th>Rent / month</th><th>Take off</th></tr></thead>
             <tbody>
                 @foreach ($lines as $l)
-                    <tr><td class="bc">{{ \App\Support\Barcodes::text($l->code) }}</td><td>{{ $l->name }}</td><td><input class="cell" type="number" min="0" step="0.01" name="rents[{{ $l->id }}]" value="{{ old('rents.' . $l->id, $l->rent) }}"></td>
+                    <tr><td class="bc">{{ $l->code ? \App\Support\Barcodes::text($l->code) : 'No barcode · ' . $l->qty . ' Nos' }}</td><td>{{ $l->name }}</td><td><input class="cell" type="number" min="0" step="0.01" name="rents[{{ $l->id }}]" value="{{ old('rents.' . $l->id, $l->rent) }}"></td>
                         <td>@if ($why[$l->id] ?? null)<small class="hint" title="{{ $why[$l->id] }}">Cannot: {{ \Illuminate\Support\Str::limit($why[$l->id], 70) }}</small>@else<label><input type="checkbox" name="remove[]" value="{{ $l->id }}" @checked(in_array((string) $l->id, array_map('strval', (array) old('remove', [])), true))> Remove</label>@endif</td></tr>
                 @endforeach
             </tbody>

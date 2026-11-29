@@ -18,7 +18,7 @@
                     @if ($r->tracked)
                         <td class="num"><b>{{ $r->n_in }}</b></td><td class="num">{{ $r->n_rent }}</td><td class="num">{{ $r->n_rep }}</td><td class="num">{{ $r->n_sold }}</td>
                     @else
-                        <td class="num"><b>{{ rtrim(rtrim(number_format((float) $r->qty, 2, '.', ''), '0'), '.') }}</b></td><td class="num">-</td><td class="num">-</td><td class="num">-</td>
+                        <td class="num"><b>{{ rtrim(rtrim(number_format((float) $r->qty, 2, '.', ''), '0'), '.') }}</b></td><td class="num">{{ (int) $r->q_rent }}</td><td class="num">-</td><td class="num">-</td>
                     @endif
                 </tr>
             @empty

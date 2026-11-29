@@ -63,6 +63,9 @@ class RentalController extends Controller
             'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name']),
             'stockItems' => DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')->where('d.status', 'in_stock')
                 ->groupBy('i.id', 'i.name')->orderBy('i.name')->get(['i.id', 'i.name', DB::raw('count(*) as n')]),
+            'qtyItems' => DB::table('item_qty as q')->join('items as i', 'i.id', '=', 'q.item_id')->where('i.tracked', 0)->where('q.qty', '>', 0)->where('i.maintain_stock', 1)->get(['i.id', 'i.name', 'i.rent_per_month', 'q.qty'])
+                ->concat(DB::table('items')->where('tracked', 0)->where('maintain_stock', 0)->get(['id', 'name', 'rent_per_month'])->map(fn ($i) => (object) ['id' => $i->id, 'name' => $i->name, 'rent_per_month' => $i->rent_per_month, 'qty' => null]))
+                ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'prefix' => Barcodes::prefix(),
             'returnBy' => date('Y-m-d', strtotime('+30 days')),
         ]);
@@ -100,7 +103,26 @@ class RentalController extends Controller
             $seen[$code] = true;
             $lines[] = ['code' => $code, 'rent' => round((float) $rent, 2)];
         }
-        if (!$lines) {
+        $qlines = [];
+        foreach ((array) $request->input('qlines', []) as $q) {
+            $item = (int) ($q['item_id'] ?? 0);
+            $qty = (string) ($q['qty'] ?? '');
+            $rent = (string) ($q['rent'] ?? '');
+            if (!$item) {
+                continue;
+            }
+            if (!ctype_digit($qty) || (int) $qty < 1 || (int) $qty > 100000) {
+                return $fail('Enter a whole quantity (1 or more) for every item without a barcode.');
+            }
+            if ($rent === '' || !is_numeric($rent) || (float) $rent < 0) {
+                return $fail('Every item needs a rent per month (zero or more).');
+            }
+            if (isset($qlines[$item])) {
+                return $fail('The same item without a barcode is added twice. Add it once with the full quantity.');
+            }
+            $qlines[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2)];
+        }
+        if (!$lines && !$qlines) {
             return $fail('Add at least one item.');
         }
         if (count($lines) > 500) {
@@ -110,7 +132,7 @@ class RentalController extends Controller
             $id = Rentals::createChallan([
                 'customer_id' => $customerId, 'type' => $request->input('type') === 'Bill of supply' ? 'Bill of supply' : 'GST',
                 'pay_mode' => in_array($request->input('pay_mode'), ['Cash', 'Cheque/Online', 'Credit'], true) ? $request->input('pay_mode') : 'Cash',
-                'remark' => mb_substr(trim((string) $request->input('remark', '')), 0, 255), 'return_by' => $returnBy, 'lines' => $lines,
+                'remark' => mb_substr(trim((string) $request->input('remark', '')), 0, 255), 'return_by' => $returnBy, 'lines' => $lines, 'qlines' => array_values($qlines),
             ], $request->user()->id);
         } catch (RuntimeException $e) {
             return $fail($e->getMessage());
@@ -136,8 +158,9 @@ class RentalController extends Controller
             return response()->json(['rows' => [], 'error' => 'A rental invoice can cover 366 days at most.']);
         }
         $rows = Rentals::billLines($cid, $from, $to, $request->query('full', '1') !== '0', $request->query('incl') === '1');
-        if ($rows) {
-            return response()->json(['rows' => $rows]);
+        $qrows = Rentals::qtyBill($cid, $from, $to, $request->query('full', '1') !== '0', $request->query('incl') === '1');
+        if ($rows || $qrows) {
+            return response()->json(['rows' => $rows, 'qrows' => $qrows]);
         }
         // Nothing to bill in these dates. Say why, so it does not look like the items are missing.
         $first = DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')
@@ -197,7 +220,7 @@ class RentalController extends Controller
             $blocked = $r->kind === 'invoice' ? Rentals::invoiceBlocker($id, true) : Rentals::challanDeleteBlocker($id);
         }
         return view('rental.show', [
-            'r' => $r, 'groups' => $doc['groups'], 'sales' => $doc['sales'], 'count' => $doc['lines']->where('line_kind', 'rent')->count(), 'soldCount' => (int) $doc['lines']->where('line_kind', 'sale')->sum('qty'), 'company' => Docs::company(),
+            'r' => $r, 'groups' => $doc['groups'], 'sales' => $doc['sales'], 'count' => (int) $doc['lines']->where('line_kind', 'rent')->sum(fn ($l) => max(1, (int) $l->qty)), 'soldCount' => (int) $doc['lines']->where('line_kind', 'sale')->sum('qty'), 'company' => Docs::company(),
             'mine' => $customerId !== null, 'blocked' => $blocked,
         ]);
     }

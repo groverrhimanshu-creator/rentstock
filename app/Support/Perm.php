@@ -15,7 +15,7 @@ class Perm
         'purchase' => ['Purchase', ['view' => 'View', 'create' => 'Create', 'edit' => 'Edit', 'delete' => 'Delete']],
         'sale' => ['Sale and rental invoice', ['view' => 'View', 'create' => 'Create', 'edit' => 'Edit', 'delete' => 'Delete']],
         'rental' => ['Rental challan', ['view' => 'View', 'create' => 'Create', 'edit' => 'Edit', 'delete' => 'Delete']],
-        'return' => ['Return', ['view' => 'View', 'create' => 'Create', 'delete' => 'Delete']],
+        'return' => ['Return', ['view' => 'View', 'create' => 'Create', 'edit' => 'Edit', 'delete' => 'Delete']],
         'replacement' => ['Replacement', ['view' => 'View', 'create' => 'Create', 'delete' => 'Delete']],
         'consumption' => ['Upgrade assets', ['view' => 'View', 'create' => 'Create', 'delete' => 'Delete']],
         'stock' => ['Stock (inventory and entries)', ['view' => 'View', 'import' => 'Import', 'repair' => 'Mark repaired', 'edit' => 'Edit', 'delete' => 'Delete']],

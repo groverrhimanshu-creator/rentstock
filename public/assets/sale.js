@@ -21,7 +21,7 @@
         var order = [], map = {};
         rentRows.forEach(function (x) {
             if (!map[x.g]) { map[x.g] = { g: x.g, cat: x.cat || x.name, models: [], codes: [], price: x.price, n: 0 }; order.push(map[x.g]); }
-            var g = map[x.g]; g.n++; g.codes.push(x.ret ? x.bc + ' (returned ' + x.ret.split('-').reverse().join('/') + ', ' + x.days + ' of ' + x.P + ' days)' : x.bc);
+            var g = map[x.g]; g.n += (x.qty || 1); g.codes.push(x.q ? 'No barcode × ' + x.qty + (x.ret ? ' (' + x.ret + ' came back)' : '') : (x.ret ? x.bc + ' (returned ' + x.ret.split('-').reverse().join('/') + ', ' + x.days + ' of ' + x.P + ' days)' : x.bc));
             if (g.models.indexOf(x.name) < 0) { g.models.push(x.name); }
         });
         return order;
@@ -59,7 +59,8 @@
             return (l.code ? '<input type="hidden" name="lines[' + i + '][code]" value="' + l.code + '">' : '') +
                 '<input type="hidden" name="lines[' + i + '][item_id]" value="' + l.item_id + '"><input type="hidden" name="lines[' + i + '][qty]" value="' + l.qty + '">';
         }).join('') + (ri ? rentRows.map(function (x, i) {
-            return '<input type="hidden" name="rent[' + i + '][code]" value="' + x.code + '"><input type="hidden" name="rent[' + i + '][price]" value="' + esc(x.price) + '">';
+            return x.q ? '<input type="hidden" name="qrent[' + i + '][id]" value="' + x.qline + '"><input type="hidden" name="qrent[' + i + '][price]" value="' + esc(x.price) + '">'
+                : '<input type="hidden" name="rent[' + i + '][code]" value="' + x.code + '"><input type="hidden" name="rent[' + i + '][price]" value="' + esc(x.price) + '">';
         }).join('') : '');
         totals(); syncTicks();
     }
@@ -67,7 +68,7 @@
         var sel = $('customer'), opt = sel.options[sel.selectedIndex], type = $('type').value;
         var mode2 = !sel.value ? 'none' : (type !== 'GST' ? 'none' : (opt.getAttribute('data-state') === C.companyState ? 'intra' : 'inter'));
         var taxable = 0, cg = 0, sg = 0, ig = 0;
-        lines.concat(mode === 'rentinv' ? rentRows.map(function (x) { return { item_id: x.item_id, qty: 1, price: x.price }; }) : []).forEach(function (l) {
+        lines.concat(mode === 'rentinv' ? rentRows.map(function (x) { return { item_id: x.item_id, qty: x.qty || 1, price: x.price }; }) : []).forEach(function (l) {
             var t = r2(l.qty * (Number(l.price) || 0)), g = (C.items[l.item_id] || {}).gst || 0;
             taxable += t;
             if (mode2 === 'intra') { cg += r2(t * g / 200); sg += r2(t * g / 200); } else if (mode2 === 'inter') { ig += r2(t * g / 100); }
@@ -282,11 +283,15 @@
             if (mode !== 'rentinv' || $('customer').value !== cid) { return; }
             $('usedates').hidden = true; sug = null;
             if (r.error) { rentRows = []; err(r.error); render(); return; }
-            err(r.rows.length ? '' : (r.note || ''));
-            if (!r.rows.length && r.suggest) { sug = r.suggest; $('usedates').hidden = false; }
+            var qr = r.qrows || [];
+            err(r.rows.length || qr.length ? '' : (r.note || ''));
+            if (!r.rows.length && !qr.length && r.suggest) { sug = r.suggest; $('usedates').hidden = false; }
             rentRows = r.rows.map(function (x) {
                 return { code: x.code, bc: x.bc, ret: x.returned || '', days: x.days, P: x.P, item_id: x.item_id, name: x.name, cat: x.cat, g: (x.cat || x.name) + '|' + x.price, price: oldPrices[x.code] != null ? oldPrices[x.code] : x.price };
             });
+            rentRows = rentRows.concat(qr.map(function (q) {
+                return { q: true, qline: q.qline, code: 0, bc: 'No barcode', qty: q.qty, ret: q.returned ? String(q.returned) : '', days: q.days, P: q.P, item_id: q.item_id, name: q.name, cat: q.cat, g: 'Q|' + q.qline, price: q.price };
+            }));
             oldPrices = {};
             render();
         });
