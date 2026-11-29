@@ -89,6 +89,6 @@ class Numbers
     {
         $fy = Tax::fy(now());
         $p = 'CN/' . $fy . '/';
-        return $p . self::pad(self::lowestFree('cn-' . $fy, [['replacements', 'cn']], $p));
+        return $p . self::pad(self::lowestFree('cn-' . $fy, [['replacements', 'cn'], ['sale_returns', 'no']], $p));
     }
 }

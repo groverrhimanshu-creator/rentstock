@@ -60,7 +60,7 @@ class RentalController extends Controller
     public function create()
     {
         return view('rental.form', [
-            'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name']),
+            'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name', 'bill_type', 'duration']),
             'stockItems' => DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')->where('d.status', 'in_stock')
                 ->groupBy('i.id', 'i.name')->orderBy('i.name')->get(['i.id', 'i.name', DB::raw('count(*) as n')]),
             'qtyItems' => DB::table('item_qty as q')->join('items as i', 'i.id', '=', 'q.item_id')->where('i.tracked', 0)->where('q.qty', '>', 0)->where('i.maintain_stock', 1)->get(['i.id', 'i.name', 'i.rent_per_month', 'q.qty'])

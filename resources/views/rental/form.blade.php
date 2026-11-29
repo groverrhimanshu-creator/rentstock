@@ -8,10 +8,10 @@
     @csrf
     <div class="cd"><h3>Customer</h3>
         <div class="fg">
-            <label class="f"><span>Customer</span><select name="customer_id" id="customer"><option value="">Select</option>@foreach ($customers as $c)<option value="{{ $c->id }}" @selected((string) old('customer_id') === (string) $c->id)>{{ $c->name }}</option>@endforeach</select></label>
+            <label class="f"><span>Customer</span><select name="customer_id" id="customer"><option value="">Select</option>@foreach ($customers as $c)<option value="{{ $c->id }}" data-type="{{ $c->bill_type ?: 'GST' }}" data-dur="{{ $c->duration === 'Long term' ? 'long' : ($c->duration === 'Short term' ? 'short' : '') }}" @selected((string) old('customer_id') === (string) $c->id)>{{ $c->name }}</option>@endforeach</select></label>
             <label class="f"><span>Expected duration</span><select name="duration" id="duration" required><option value="">Select</option><option value="short" @selected(old('duration') === 'short')>Short term</option><option value="long" @selected(old('duration') === 'long')>Long term</option></select></label>
             <label class="f" id="retbox" hidden><span>Expected return date</span><input type="date" name="return_by" id="retdate" value="{{ old('return_by', $returnBy) }}"></label>
-            <label class="f"><span>Type</span><select name="type">@foreach (['GST', 'Bill of supply'] as $o)<option @selected(old('type', 'GST') === $o)>{{ $o }}</option>@endforeach</select></label>
+            <label class="f"><span>Type</span><select name="type" id="rtype">@foreach (['GST', 'Bill of supply'] as $o)<option @selected(old('type', 'GST') === $o)>{{ $o }}</option>@endforeach</select></label>
             <label class="f"><span>Payment mode</span><select name="pay_mode">@foreach (['Cash', 'Cheque/Online', 'Credit'] as $o)<option @selected(old('pay_mode', 'Cash') === $o)>{{ $o }}</option>@endforeach</select></label>
             <label class="f"><span>Remark</span><input name="remark" value="{{ old('remark') }}" maxlength="255"></label>
             @include('partials.dc-field')
@@ -22,14 +22,14 @@
             <div class="rowx"><input id="scan" data-camscan="Scan each item to add it to this challan" placeholder="Scan, or type {{ $prefix }}6000… or a name such as HP screen. Separate several with commas" style="flex:1" autocomplete="off"><button type="button" class="ab" id="scanbtn">Add</button></div>
             <div id="sug"></div>
         </div>
-        <div class="f" style="margin-top:12px"><span>Available in stock. Tick an item to add it, untick to remove it.</span>
+        <div class="f" style="display:none"><span></span>
             <div class="rowx">
                 <select id="stockitem" style="flex:2;max-width:380px"><option value="">All items ({{ $stockItems->sum('n') }} in stock)</option>@foreach ($stockItems as $i)<option value="{{ $i->id }}">{{ $i->name }} · {{ $i->n }} in stock</option>@endforeach</select>
                 <button type="button" class="ab sm" id="tickall">Tick all shown</button>
             </div>
         </div>
-        <div class="tw" style="margin-top:8px;max-height:320px;overflow:auto"><table class="t"><thead><tr><th></th><th>Barcode</th><th>Item</th><th>Config</th><th class="num">Rent / month</th></tr></thead><tbody id="stock-body"></tbody></table></div>
-        <p class="hint" id="stock-more"></p>
+        <div class="tw" style="display:none"><table class="t"><thead><tr><th></th><th>Barcode</th><th>Item</th><th>Config</th><th class="num">Rent / month</th></tr></thead><tbody id="stock-body"></tbody></table></div>
+        <p class="hint" id="stock-more" style="display:none"></p>
     </div>
     <div class="cd"><h3>Items without a barcode (by quantity)</h3>
         <div class="fg">

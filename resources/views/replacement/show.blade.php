@@ -2,6 +2,9 @@
 @section('title', 'Replacement #' . $r->id)
 @section('content')
 <div class="pg"><h2>Replacement<small>{{ \Carbon\Carbon::parse($r->created_at)->format('d/m/Y') }} · {{ $r->kind }}</small></h2><div class="rowx">
+    @if (\App\Support\Perm::has('replacement.edit'))
+        <a class="ab" href="{{ route('replacement.edit', $r->id) }}">Edit</a>
+    @endif
     @if (\App\Support\Perm::has('replacement.delete'))
         @include('partials.delete-btn', ['action' => route('replacement.destroy', $r->id), 'what' => 'replacement', 'confirm' => 'Delete this replacement? Both items go back where they were. This cannot be undone.'])
     @endif

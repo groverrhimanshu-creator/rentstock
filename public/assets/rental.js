@@ -165,4 +165,16 @@
 
     (C.lines || []).forEach(function (l) { if (l.code) { lines.push({ code: +l.code, bc: C.prefix + l.code, name: '', rent: l.rent }); } });
     render(); loadStock();
+
+    /* the customer's invoice type and expected duration fill the challan (they can still be changed) */
+    (function () {
+        var c = document.getElementById('customer'), t = document.getElementById('rtype'), d = document.getElementById('duration');
+        if (!c) { return; }
+        c.addEventListener('change', function () {
+            var o = c.options[c.selectedIndex];
+            if (!o || !o.value) { return; }
+            if (t && o.getAttribute('data-type')) { t.value = o.getAttribute('data-type'); }
+            if (d && o.getAttribute('data-dur')) { d.value = o.getAttribute('data-dur'); d.dispatchEvent(new Event('change')); }
+        });
+    })();
 })();

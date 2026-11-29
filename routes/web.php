@@ -69,6 +69,7 @@ Route::middleware(['auth', 'role'])->group(function () {
                 Route::get('/inventory', [StockController::class, 'inventory'])->name('stock.inventory');
                 Route::get('/check', [StockController::class, 'check'])->name('stock.check');
                 Route::get('/device/{code}', [StockController::class, 'device'])->whereNumber('code')->name('stock.device');
+                Route::get('/inventory/export', [StockController::class, 'inventoryExport'])->name('stock.inventory.export');
                 Route::get('/entries', [StockController::class, 'entries'])->name('stock.entries');
                 Route::get('/entries/{id}/export', [StockController::class, 'entryExport'])->whereNumber('id')->name('stock.entry.export');
             });
@@ -151,11 +152,19 @@ Route::middleware(['auth', 'role'])->group(function () {
         Route::delete('/return/{id}', [ReturnController::class, 'destroy'])->whereNumber('id')->middleware('perm:return.delete')->name('return.destroy');
 
         // Replacement
+        Route::get('/salereturn', [\App\Http\Controllers\SaleReturnController::class, 'index'])->middleware('perm:salereturn.view')->name('salereturn.index');
+        Route::get('/salereturn/new', [\App\Http\Controllers\SaleReturnController::class, 'create'])->middleware('perm:salereturn.create')->name('salereturn.create');
+        Route::get('/salereturn/items', [\App\Http\Controllers\SaleReturnController::class, 'items'])->middleware('perm:salereturn.create')->name('salereturn.items');
+        Route::post('/salereturn', [\App\Http\Controllers\SaleReturnController::class, 'store'])->middleware('perm:salereturn.create')->name('salereturn.store');
+        Route::get('/salereturn/{id}', [\App\Http\Controllers\SaleReturnController::class, 'show'])->whereNumber('id')->middleware('perm:salereturn.view')->name('salereturn.show');
+        Route::delete('/salereturn/{id}', [\App\Http\Controllers\SaleReturnController::class, 'destroy'])->whereNumber('id')->middleware('perm:salereturn.delete')->name('salereturn.destroy');
         Route::get('/replacement', [ReplacementController::class, 'index'])->middleware('perm:replacement.view')->name('replacement.index');
         Route::get('/replacement/{id}', [ReplacementController::class, 'show'])->whereNumber('id')->middleware('perm:replacement.view')->name('replacement.show');
         Route::get('/replacement/new', [ReplacementController::class, 'create'])->middleware('perm:replacement.create')->name('replacement.create');
         Route::get('/replacement/data', [ReplacementController::class, 'data'])->middleware('perm:replacement.create')->name('replacement.data');
         Route::post('/replacement', [ReplacementController::class, 'store'])->middleware('perm:replacement.create')->name('replacement.store');
+        Route::get('/replacement/{id}/edit', [ReplacementController::class, 'edit'])->whereNumber('id')->middleware('perm:replacement.edit')->name('replacement.edit');
+        Route::put('/replacement/{id}', [ReplacementController::class, 'update'])->whereNumber('id')->middleware('perm:replacement.edit')->name('replacement.update');
         Route::delete('/replacement/{id}', [ReplacementController::class, 'destroy'])->whereNumber('id')->middleware('perm:replacement.delete')->name('replacement.destroy');
 
         // Upgrade assets

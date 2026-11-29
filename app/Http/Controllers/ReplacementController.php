@@ -43,6 +43,35 @@ class ReplacementController extends Controller
         return view('replacement.show', ['r' => $r, 'old' => $old, 'new' => $new, 'company' => $company, 'prefix' => Barcodes::prefix(), 'user' => $user]);
     }
 
+    public function edit(int $id)
+    {
+        $r = DB::table('replacements as r')->join('customers as c', 'c.id', '=', 'r.customer_id')->where('r.id', $id)->first(['r.*', 'c.name as cname']);
+        abort_unless($r, 404);
+        return view('replacement.edit', ['r' => $r, 'faults' => Moves::FAULTS, 'prefix' => Barcodes::prefix()]);
+    }
+
+    /* Only the reason and the Damaged/Faulty condition can be corrected here. The items themselves are fixed: delete the replacement and make a new one to change them. */
+    public function update(Request $request, int $id)
+    {
+        $r = DB::table('replacements')->where('id', $id)->first();
+        abort_unless($r, 404);
+        $reason = mb_substr(trim((string) $request->input('reason', '')), 0, 255);
+        if ($reason === '') {
+            return back()->withInput()->withErrors(['form' => 'Please enter the reason.']);
+        }
+        $upd = ['reason' => $reason];
+        if ($r->kind !== Moves::KIND_UPGRADE) {
+            $fault = (string) $request->input('fault', '');
+            if (!in_array($fault, Moves::FAULTS, true)) {
+                return back()->withInput()->withErrors(['form' => 'Please choose Damaged or Faulty.']);
+            }
+            $upd['fault'] = $fault;
+        }
+        DB::table('replacements')->where('id', $id)->update($upd);
+        \App\Support\Audit::log('update', 'replacement', (string) $id, 'Replacement edited · ' . $reason);
+        return redirect()->route('replacement.show', $id)->with('ok', 'Replacement updated.');
+    }
+
     public function create()
     {
         return view('replacement.form', [

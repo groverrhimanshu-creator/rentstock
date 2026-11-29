@@ -65,6 +65,9 @@ class Menu
         if (Perm::has('sale.view')) {
             $menu[] = ['id' => 'sale', 'label' => 'Sale', 'icon' => 'tag', 'url' => route('sale.index')];
         }
+        if (Perm::has('salereturn.view')) {
+            $menu[] = ['id' => 'salereturn', 'label' => 'Sale Return', 'icon' => 'back', 'url' => route('salereturn.index')];
+        }
         foreach ([['rental', 'rent'], ['return', 'back'], ['replacement', 'swap'], ['consumption', 'chip'], ['barcodes', 'bars'], ['payments', 'rupee'], ['reports', 'chart']] as [$slug, $icon]) {
             if ($slug === 'reports' && Perm::has('reports.view')) {
                 $kids = [];
@@ -154,7 +157,7 @@ class Menu
         if (str_starts_with($name, 'reports.')) {
             return 'report:' . (int) request()->query('tab', 0);
         }
-        foreach (['rental.' => 'rental', 'return.' => 'return', 'replacement.' => 'replacement', 'consumption.' => 'consumption', 'barcodes.' => 'barcodes', 'payments.' => 'payments', 'reports.' => 'reports', 'my.' => 'myinv'] as $prefix => $id) {
+        foreach (['salereturn.' => 'salereturn', 'rental.' => 'rental', 'return.' => 'return', 'replacement.' => 'replacement', 'consumption.' => 'consumption', 'barcodes.' => 'barcodes', 'payments.' => 'payments', 'reports.' => 'reports', 'my.' => 'myinv'] as $prefix => $id) {
             if (str_starts_with($name, $prefix)) {
                 return $id;
             }

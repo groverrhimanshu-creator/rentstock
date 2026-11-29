@@ -636,3 +636,16 @@ STEP 41za - Edit Return
   Good<->Damaged moves the piece between stock and repair, only if it has not moved since the return.
   Server: git pull ; php artisan optimize:clear ; sudo systemctl reload php8.4-fpm ; Ctrl+F5
   (no migration). Tick "Edit" for sub-admins under Return in Users.
+
+STEP 41zb - Inventory download, hints removed, Replacement edit, Customer type/duration, Sale return, Reports
+  * Stock > Stock entries: "Download full inventory" (CSV: every barcode piece + items without barcode with quantity).
+  * New rental challan / New sale: the "Available in stock. Tick..." block is hidden; items are added from the search box.
+  * Replacement: Edit button on the list and on the details page (reason and Damaged/Faulty can be corrected; items cannot - delete and make a new one).
+    Permission: Users page > Replacement > Edit.
+  * Customer master: new fields "Invoice type" (GST / Bill of supply) and "Expected duration" (Short term / Long term).
+    Choosing the customer in a new challan fills Type and Expected duration; in a new sale it fills Type.
+  * Reports > Customers with active assets: items without a barcode are now counted (and listed in the customer pop-up).
+  * NEW Sale Return (credit note, series CN/..): menu "Sale Return". Permission: Users page > Sale return (credit note).
+    Barcode pieces go back to stock (or repair if Damaged/Faulty); quantity items add back to stock.
+  * Tasks: admin tasks reach a sub-admin only when TASK_ASSIGN_ENABLED=true in .env (paid extra). Then give the task to the sub-admin; he can edit/complete/reschedule it with Tasks > Complete/reschedule/edit ticked.
+  Server: git pull ; php artisan migrate --force ; php artisan optimize:clear ; sudo systemctl reload php8.4-fpm ; Ctrl+F5

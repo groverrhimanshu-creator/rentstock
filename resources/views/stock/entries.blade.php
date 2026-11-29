@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Stock entries')
 @section('content')
-<div class="pg"><h2>Stock entries<small>Stock added directly or by import</small></h2>@if (\App\Support\Perm::has('stock.import'))<a class="ab" href="{{ route('stock.import') }}">Import Stock</a>@endif</div>
+<div class="pg"><h2>Stock entries<small>Stock added directly or by import</small></h2><div class="rowx"><a class="ab" href="{{ route('stock.inventory.export') }}">Download full inventory</a>@if (\App\Support\Perm::has('stock.import'))<a class="ab" href="{{ route('stock.import') }}">Import Stock</a>@endif</div></div>
 <div class="cd">
     @include('partials.list-controls')
     <div class="tw"><table class="t">

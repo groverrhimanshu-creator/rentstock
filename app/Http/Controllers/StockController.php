@@ -290,6 +290,31 @@ class StockController extends Controller
         }, 'stock-entry-' . $e->id . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    /* The whole inventory in one file: every barcoded piece, then the items without a barcode with their quantity. */
+    public function inventoryExport()
+    {
+        $prefix = \App\Support\Barcodes::prefix();
+        $devs = DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')
+            ->leftJoin('categories as c', 'c.id', '=', 'i.category_id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')->leftJoin('customers as cu', 'cu.id', '=', 'd.customer_id')
+            ->orderBy('i.name')->orderBy('d.code')
+            ->get(['d.code', 'i.name', 'b.name as brand', 'c.name as category', 'd.brand_tag', 'd.config', 'd.status', 'cu.name as customer']);
+        $qty = DB::table('items as i')->leftJoin('item_qty as q', 'q.item_id', '=', 'i.id')->leftJoin('categories as c', 'c.id', '=', 'i.category_id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')
+            ->where('i.tracked', 0)->where('i.maintain_stock', 1)->orderBy('i.name')
+            ->get(['i.name', 'b.name as brand', 'c.name as category', DB::raw('coalesce(q.qty, 0) as qty')]);
+        return response()->streamDownload(function () use ($devs, $qty, $prefix) {
+            $h = fopen('php://output', 'w');
+            fwrite($h, "\xEF\xBB\xBF");
+            fputcsv($h, ['Barcode', 'Item', 'Brand', 'Category', 'Brand tag / Service tag', 'Config', 'Status', 'With customer', 'Quantity'], ',', '"', '');
+            foreach ($devs as $r) {
+                fputcsv($h, [$prefix . $r->code, $r->name, $r->brand, $r->category, $r->brand_tag, $r->config, \App\Support\Stock::STATUS[$r->status][0] ?? $r->status, $r->customer, 1], ',', '"', '');
+            }
+            foreach ($qty as $r) {
+                fputcsv($h, ['(no barcode)', $r->name, $r->brand, $r->category, '', '', 'In stock', '', rtrim(rtrim(number_format((float) $r->qty, 2, '.', ''), '0'), '.') ?: '0'], ',', '"', '');
+            }
+            fclose($h);
+        }, 'inventory-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     public function entries(Request $request)
     {
         [$q, $n] = $this->listSettings($request);

@@ -123,7 +123,7 @@ class Masters
             ],
             'customer' => [
                 'title' => 'Customer', 'table' => 'customers', 'order' => 'name',
-                'fields' => array_merge(self::contactFields('Customer name', 'Punjab'), [['name' => 'purpose', 'label' => 'Customer is for', 'type' => 'select', 'options' => ['Both', 'Rental', 'Sale'], 'default' => 'Both'], ['name' => 'pay_mode', 'label' => 'Payment method', 'type' => 'select', 'options' => ['Cash', 'Cheque/Online', 'Credit'], 'default' => 'Cash']]),
+                'fields' => array_merge(self::contactFields('Customer name', 'Punjab'), [['name' => 'purpose', 'label' => 'Customer is for', 'type' => 'select', 'options' => ['Both', 'Rental', 'Sale'], 'default' => 'Both'], ['name' => 'pay_mode', 'label' => 'Payment method', 'type' => 'select', 'options' => ['Cash', 'Cheque/Online', 'Credit'], 'default' => 'Cash'], ['name' => 'bill_type', 'label' => 'Invoice type', 'type' => 'select', 'options' => ['GST', 'Bill of supply'], 'default' => 'GST'], ['name' => 'duration', 'label' => 'Expected duration', 'type' => 'select', 'options' => ['Short term', 'Long term']]]),
                 'cols' => [['name', 'Customer'], ['city', 'City'], ['gstin', 'GSTIN'], ['contact_phone', 'Contact'], ['purpose', 'For'], ['pay_mode', 'Payment'], ['on_rent', 'On rent', 'num']],
                 'search' => ['name', 'address', 'city', 'state', 'gstin', 'contact', 'phone', 'email'],
                 'extra' => ["concat(contact, ' ', phone) as contact_phone"],

@@ -8,7 +8,7 @@
     @csrf
     <div class="cd"><h3>Customer</h3>
         <div class="fg">
-            <label class="f"><span>Customer</span><select name="customer_id" id="customer"><option value="">Select</option>@foreach ($customers as $c)<option value="{{ $c->id }}" data-state="{{ $c->state_code }}" data-purpose="{{ $c->purpose ?? 'Both' }}" data-pay="{{ $c->pay_mode ?? 'Cash' }}" @selected((string) old('customer_id') === (string) $c->id)>{{ $c->name }}</option>@endforeach</select></label>
+            <label class="f"><span>Customer</span><select name="customer_id" id="customer"><option value="">Select</option>@foreach ($customers as $c)<option value="{{ $c->id }}" data-state="{{ $c->state_code }}" data-purpose="{{ $c->purpose ?? 'Both' }}" data-pay="{{ $c->pay_mode ?? 'Cash' }}" data-type="{{ $c->bill_type ?: 'GST' }}" @selected((string) old('customer_id') === (string) $c->id)>{{ $c->name }}</option>@endforeach</select></label>
             <label class="f"><span>Sale / Rent</span><select name="mode" id="mode"><option value="sale">Sale (items added by you, invoice)</option><option value="rentinv" @selected(old('mode') === 'rentinv')>Rental invoice (items listed automatically)</option></select></label>
             <label class="f rentonly" hidden><span>Bill from</span><input type="date" name="period_from" id="pfrom" value="{{ old('period_from', $billFrom) }}"></label>
             <label class="f rentonly" hidden><span>Bill to</span><input type="date" name="period_to" id="pto" value="{{ old('period_to', $billTo) }}"></label>
@@ -30,14 +30,14 @@
             <div class="rowx"><input id="scan" data-camscan="Scan each item to add it to this sale" placeholder="Scan, or type {{ $prefix }}6000… or a name such as HP screen. Separate several with commas" style="flex:1" autocomplete="off"><button type="button" class="ab" id="scanbtn">Add</button></div>
             <div id="sug"></div>
         </div>
-        <div class="f" style="margin-top:12px"><span>Available in stock. Tick an item to add it, untick to remove it.</span>
+        <div class="f" style="display:none"><span></span>
             <div class="rowx">
                 <select id="stockitem" style="flex:2;max-width:380px"><option value="">All items ({{ $stockItems->sum('n') }} in stock)</option>@foreach ($stockItems as $i)<option value="{{ $i->id }}">{{ $i->name }} · {{ $i->n }} in stock</option>@endforeach</select>
                 <button type="button" class="ab sm" id="tickall">Tick all shown</button>
             </div>
         </div>
-        <div class="tw" style="margin-top:8px;max-height:320px;overflow:auto"><table class="t"><thead><tr><th></th><th>Barcode</th><th>Item</th><th>Config</th><th class="num">Price</th></tr></thead><tbody id="stock-body"></tbody></table></div>
-        <p class="hint" id="stock-more"></p>
+        <div class="tw" style="display:none"><table class="t"><thead><tr><th></th><th>Barcode</th><th>Item</th><th>Config</th><th class="num">Price</th></tr></thead><tbody id="stock-body"></tbody></table></div>
+        <p class="hint" id="stock-more" style="display:none"></p>
         <div class="f" style="margin-top:14px"><span>Quantity item (no barcode)</span>
             <div class="rowx">
                 <select id="qitem" style="flex:2;max-width:380px"><option value="">Select</option>@foreach ($qtyItems as $i)<option value="{{ $i->id }}" data-left="{{ $i->qty }}" @if ($i->qty === null)data-unl="1"@endif>{{ $i->name }}@if ($i->qty !== null) · {{ $i->qty }} left @else · not counted in stock @endif</option>@endforeach</select>

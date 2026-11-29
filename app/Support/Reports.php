@@ -107,20 +107,39 @@ class Reports
             ->whereRaw('date(l.from_at) <= ?', [$to])->whereNull('l.returned_at');   // only pieces still with the customer: a returned piece is not counted
     }
 
+    /* Items without a barcode still out with a customer (quantity left = qty - qty_back). */
+    private static function onRentQtyLines(string $from, string $to)
+    {
+        return DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')
+            ->where('r.kind', 'challan')->where('l.line_kind', 'rent')->whereNull('l.code')->whereRaw('l.qty > l.qty_back')
+            ->whereRaw('date(l.from_at) <= ?', [$to]);
+    }
+
     private static function onRent(array $f): array
     {
         [$from, $to] = self::sinceStart($f);
         $cust = (int) ($f['cust'] ?? 0);
         $q = trim((string) ($f['q'] ?? ''));
         $agg = self::onRentLines($from, $to)->selectRaw('r.customer_id, count(*) as items, coalesce(sum(l.rent), 0) as rent')->groupBy('r.customer_id');
-        $query = DB::table('customers as c')->joinSub($agg, 'x', 'x.customer_id', '=', 'c.id')->orderBy('c.name');
+        $qagg = self::onRentQtyLines($from, $to)->selectRaw('r.customer_id, coalesce(sum(l.qty - l.qty_back), 0) as items, coalesce(sum((l.qty - l.qty_back) * l.rent), 0) as rent')->groupBy('r.customer_id');
+        $sum = [];
+        foreach ([$agg->get(), $qagg->get()] as $set) {
+            foreach ($set as $x) {
+                $sum[$x->customer_id] = [($sum[$x->customer_id][0] ?? 0) + (int) $x->items, ($sum[$x->customer_id][1] ?? 0) + (float) $x->rent];
+            }
+        }
+        $query = DB::table('customers as c')->whereIn('c.id', array_keys($sum) ?: [0])->orderBy('c.name');
         if ($cust) {
             $query->where('c.id', $cust);
         }
         if ($q !== '') {
             $query->where('c.name', 'like', '%' . $q . '%');
         }
-        $rows = $query->get(['c.id', 'c.name', 'x.items', 'x.rent']);
+        $rows = $query->get(['c.id', 'c.name'])->map(function ($r) use ($sum) {
+            $r->items = $sum[$r->id][0];
+            $r->rent = $sum[$r->id][1];
+            return $r;
+        });
         return ['name' => 'on-rent-by-customer', 'cols' => [['Customer', ''], ['Items on rent', 'c'], ['Rent per month', 'm']],
             'rows' => $rows->map(fn ($r) => [$r->name, (int) $r->items, (float) $r->rent])->all(),
             'meta' => $rows->pluck('id')->all(),
@@ -145,6 +164,15 @@ class Reports
             'due' => $r->returned_at ? 'Returned ' . Docs::d($r->returned_at) : ($r->return_by ? Docs::d($r->return_by) : 'Long term'),
             'rent' => number_format((float) $r->rent, 2, '.', ''),
         ])->all();
+        $qrows = self::onRentQtyLines($from, $to)->where('r.customer_id', $customerId)->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as c', 'c.id', '=', 'i.category_id')
+            ->orderBy('l.id')->get(['l.qty', 'l.qty_back', 'l.rent', 'l.from_at', 'r.no as challan', 'r.return_by', 'i.name as item', 'c.name as category']);
+        foreach ($qrows as $r) {
+            $out[] = [
+                'barcode' => '(no barcode) x' . ((int) $r->qty - (int) $r->qty_back), 'item' => $r->item, 'category' => (string) $r->category, 'tag' => '', 'config' => '',
+                'challan' => (string) $r->challan, 'since' => Docs::d($r->from_at), 'due' => $r->return_by ? Docs::d($r->return_by) : 'Long term',
+                'rent' => number_format((float) $r->rent * ((int) $r->qty - (int) $r->qty_back), 2, '.', ''),
+            ];
+        }
         return [$name, $out];
     }
 
