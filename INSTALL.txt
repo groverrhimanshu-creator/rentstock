@@ -664,3 +664,6 @@ STEP 41ze - Tasks redesigned (dashboard card and Tasks page)
 
 STEP 41zf - Admin can force-delete a blocked upgrade
   * When "This upgrade cannot be deleted..." appears, the Admin sees a red bar "Delete anyway" under the title. Part goes back to stock; old config returns only if the device still has the upgraded config. Logged in the audit log as FORCED. No migration.
+
+STEP 41zg - Admin can force-delete a purchase whose items were upgraded / have history
+  * Purchase page: when delete is blocked, the Admin gets "Delete anyway (Admin)". Items that are sold, on rent or in repair still block it. Upgrades on its pieces are removed and the parts they used go back to stock. Logged as FORCED. No migration.

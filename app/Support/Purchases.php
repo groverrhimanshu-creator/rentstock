@@ -120,7 +120,7 @@ class Purchases
     /* ---------- edit and delete ---------- */
 
     /* Why a purchase cannot be deleted, or null when it can. A purchase can go only while all its stock is still untouched. */
-    public static function deleteBlocker(int $id): ?string
+    public static function deleteBlocker(int $id, bool $force = false): ?string
     {
         $codes = DB::table('devices')->where('purchase_id', $id)->select('code');
         $away = DB::table('devices')->where('purchase_id', $id)->where('status', '!=', 'in_stock')->count();
@@ -129,6 +129,9 @@ class Purchases
         }
         if (DB::table('sale_lines')->whereIn('code', $codes)->exists()) {
             return 'This purchase cannot be deleted. Some of its items appear on a sale invoice.';
+        }
+        if ($force) {
+            return null;   // Admin override: sold / on-rent / in-repair items above still block; upgrades and history do not
         }
         if (($n = Stock::movedCount($codes)) > 0) {
             return 'This purchase cannot be deleted. ' . $n . ' of its barcoded items have been rented, returned or changed before.';
@@ -148,28 +151,40 @@ class Purchases
         return null;
     }
 
-    public static function delete(int $id, ?int $userId): void
+    public static function delete(int $id, ?int $userId, bool $force = false): void
     {
-        DB::transaction(function () use ($id) {
+        DB::transaction(function () use ($id, $force) {
             $p = DB::table('purchases as p')->join('suppliers as s', 's.id', '=', 'p.supplier_id')->where('p.id', $id)->lockForUpdate()->first(['p.id', 'p.no', 'p.inv_no', 's.name']);
             if (!$p) {
                 throw new \RuntimeException('That purchase was not found.');
             }
             DB::table('devices')->where('purchase_id', $id)->lockForUpdate()->pluck('code');
-            if ($m = self::deleteBlocker($id)) {
+            if ($m = self::deleteBlocker($id, $force)) {
                 throw new \RuntimeException($m);
+            }
+            if ($force) {
+                // upgrades made on these pieces: the parts they used go back to stock, then the upgrade records go
+                $cs = DB::table('consumptions')->whereIn('code', DB::table('devices')->where('purchase_id', $id)->select('code'))->get(['id', 'used_item_id']);
+                foreach ($cs as $c) {
+                    if ($c->used_item_id) {
+                        DB::statement('INSERT INTO item_qty (item_id, qty) VALUES (?, 1) ON DUPLICATE KEY UPDATE qty = qty + 1', [$c->used_item_id]);
+                    }
+                }
+                if ($cs->count()) {
+                    DB::table('consumptions')->whereIn('id', $cs->pluck('id')->all())->delete();
+                }
             }
             $lines = DB::table('purchase_lines')->where('purchase_id', $id)->get();
             $unstocked = Stock::unstocked($lines->where('barcoded', 0)->pluck('item_id')->all());
             foreach ($lines as $l) {
                 if (!$l->barcoded && !isset($unstocked[(int) $l->item_id])) {
-                    DB::table('item_qty')->where('item_id', $l->item_id)->decrement('qty', $l->qty);
+                    DB::table('item_qty')->where('item_id', $l->item_id)->update(['qty' => DB::raw('greatest(0, qty - ' . (int) $l->qty . ')')]);
                 }
             }
             $pieces = DB::table('devices')->where('purchase_id', $id)->count();
             DB::table('devices')->where('purchase_id', $id)->delete();   // their history goes with them
             DB::table('purchases')->where('id', $id)->delete();           // the lines go with it
-            Audit::log('delete', 'purchase', $id, 'Supplier ' . $p->name . ' · invoice ' . $p->inv_no . ' · ' . $pieces . ' barcoded items removed');
+            Audit::log('delete', 'purchase', $id, ($force ? 'FORCED by Admin · ' : '') . 'Supplier ' . $p->name . ' · invoice ' . $p->inv_no . ' · ' . $pieces . ' barcoded items removed');
         });
     }
 

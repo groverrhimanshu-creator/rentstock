@@ -8,6 +8,9 @@
     @if (\App\Support\Perm::has('purchase.delete'))
         @include('partials.delete-btn', ['action' => route('purchase.destroy', $p->id), 'what' => 'purchase', 'blocked' => $blocked, 'confirm' => 'Delete purchase ' . $p->no . '? Its barcoded items and quantities will be removed from stock. This cannot be undone.'])
     @endif
+    @if ($blocked && \App\Support\Perm::isAdmin())
+        <form class="js-delete" method="post" action="{{ route('purchase.destroy', $p->id) }}" style="margin:0" data-blocked="" data-confirm="ADMIN: delete purchase {{ $p->no }} anyway? Its items, their history and any upgrades made on them are removed, and parts used go back to stock. Items that are sold, on rent or in repair still block it. This cannot be undone.">@csrf @method('DELETE')<input type="hidden" name="force" value="1"><button class="ab danger">Delete anyway (Admin)</button></form>
+    @endif
     @if ($barcoded > 0 && \App\Support\Perm::has('barcodes.view'))<a class="ab orange" href="{{ route('barcodes.purchase', $p->id) }}" target="_blank">Print barcodes</a>@endif
     @if ($p->invoice_file)<a class="ab" href="{{ route('purchase.invoice', $p->id) }}" target="_blank">Supplier invoice</a>@endif
     <a class="ab" href="{{ route('purchase.index') }}">Back</a></div></div>

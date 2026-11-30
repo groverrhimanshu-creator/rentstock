@@ -510,12 +510,13 @@ class PurchaseController extends Controller
     {
         $oldFile = DB::table('purchases')->where('id', $id)->value('invoice_file');
         try {
-            Purchases::delete($id, $request->user()->id);
+            Purchases::delete($id, $request->user()->id, $request->boolean('force') && \App\Support\Perm::isAdmin());
             if ($oldFile) {
                 \Illuminate\Support\Facades\Storage::delete($oldFile);
             }
         } catch (RuntimeException $e) {
-            return redirect()->route('purchase.show', $id)->with('bad', $e->getMessage());
+            $r = redirect()->route('purchase.show', $id)->with('bad', $e->getMessage());
+            return \App\Support\Perm::isAdmin() ? $r->with('force_id', $id) : $r;
         }
         return redirect()->route('purchase.index')->with('ok', 'Purchase ' . $id . ' deleted');
     }
