@@ -11,7 +11,7 @@
         ['bars', 'Non-barcode in stock', $c['qty'], 'inv:@qty', ''],
         ['rent', 'Non-barcode on rent', $c['qty_rent'] ?? 0, 'inv:@qtyrent', ''],
         ['warn', 'Payments overdue', $c['pay_overdue'], 'payments', 'alert'],
-        ['warn', 'My tasks overdue', $c['tasks_overdue'], 'tasks', $c['tasks_overdue'] > 0 ? 'alert' : ''],
+        ['warn', 'Tasks overdue', $c['tasks_overdue'], 'tasks', $c['tasks_overdue'] > 0 ? 'alert' : ''],
     ];
 @endphp
 <div class="kp">
@@ -25,7 +25,7 @@
     @endforeach
 </div>
 @if (\App\Support\Perm::has('tasks.view'))
-<div class="cd" @if ($c['tasks_overdue'] > 0) style="border-color:#B3261E" @endif><h3>My tasks due<small style="margin-left:8px"><a href="{{ route('tasks.index') }}">All tasks</a></small></h3>
+<div class="cd" @if ($c['tasks_overdue'] > 0) style="border-color:#B3261E" @endif><h3>Tasks due<small style="margin-left:8px"><a href="{{ route('tasks.index') }}">All tasks</a></small></h3>
     @if (($c['team_overdue'] ?? 0) > 0)<p class="hint" style="color:#B3261E;font-weight:700">{{ $c['team_overdue'] }} task{{ $c['team_overdue'] === 1 ? '' : 's' }} of your team {{ $c['team_overdue'] === 1 ? 'is' : 'are' }} overdue. <a href="{{ route('tasks.index', ['scope' => 'all', 'f' => 'overdue']) }}">See who</a></p>@endif
     <div class="tkl">
     @foreach ($tasks as $tk)

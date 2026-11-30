@@ -82,7 +82,7 @@ class Menu
             }
         }
         if (Perm::has('tasks.view')) {
-            $menu[] = ['id' => 'tasks', 'label' => 'My Tasks', 'icon' => 'doc', 'url' => route('tasks.index')];
+            $menu[] = ['id' => 'tasks', 'label' => 'Task Manager', 'icon' => 'doc', 'url' => route('tasks.index')];
         }
         if (Perm::isAdmin()) {
             $menu[] = ['id' => 'users', 'label' => 'Users & Permissions', 'icon' => 'layers', 'url' => route('users.index')];

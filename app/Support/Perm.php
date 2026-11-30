@@ -23,7 +23,7 @@ class Perm
         'barcodes' => ['Print barcodes', ['view' => 'Print']],
         'payments' => ['Payments and reminders', ['view' => 'View', 'manage' => 'Send reminders / mark paid']],
         'reports' => ['Reports', ['view' => 'View']],
-        'tasks' => ['Tasks (own list; Manage = give tasks to others and see everybody\'s)', ['view' => 'View', 'create' => 'Create', 'manage' => 'Manage team tasks', 'edit' => 'Complete / reschedule / edit', 'delete' => 'Delete']],
+        'tasks' => ['Task Manager (own list; Manage = give tasks to others and see everybody\'s)', ['view' => 'View', 'create' => 'Create', 'manage' => 'Manage team tasks', 'edit' => 'Complete / reschedule / edit', 'delete' => 'Delete']],
         'masters' => ['Masters (brand, category, unit, store, customer, supplier, item, bank)', ['view' => 'View', 'create' => 'Add / import', 'edit' => 'Edit', 'delete' => 'Delete']],
     ];
 
