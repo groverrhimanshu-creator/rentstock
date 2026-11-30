@@ -539,25 +539,29 @@ class Moves
     }
 
     /* Deletes an upgrade: the old config comes back and the part goes back into stock. */
-    public static function deleteConsumption(int $id, ?int $userId): void
+    public static function deleteConsumption(int $id, ?int $userId, bool $force = false): void
     {
-        DB::transaction(function () use ($id, $userId) {
+        DB::transaction(function () use ($id, $userId, $force) {
             $c = DB::table('consumptions')->where('id', $id)->lockForUpdate()->first();
             if (!$c) {
                 throw new RuntimeException('That upgrade was not found.');
             }
-            DB::table('devices')->where('code', $c->code)->lockForUpdate()->first(['code']);
-            if ($m = self::consumptionDeleteBlocker($id)) {
-                throw new RuntimeException($m);
+            $dv = DB::table('devices')->where('code', $c->code)->lockForUpdate()->first(['code', 'config']);
+            $blocked = self::consumptionDeleteBlocker($id);
+            if ($blocked && !$force) {
+                throw new RuntimeException($blocked);
             }
-            DB::table('devices')->where('code', $c->code)->update(['config' => $c->old_cfg]);
+            // Forced by the Admin: the config goes back only when it is still the one this upgrade made; otherwise it is left as it is now.
+            if (!$blocked || ($dv && $dv->config === $c->new_cfg)) {
+                DB::table('devices')->where('code', $c->code)->update(['config' => $c->old_cfg]);
+            }
             ConfigLog::add((int) $c->code, 'upgrade_undo', $c->new_cfg, $c->old_cfg, 'Upgrade undone: ' . ($c->from_val !== '' ? $c->part . ' ' . $c->from_val . ' to ' . $c->to_val : $c->part . ' ' . $c->to_val), $userId);
             if ($c->used_item_id) {
                 DB::statement('INSERT INTO item_qty (item_id, qty) VALUES (?, 1) ON DUPLICATE KEY UPDATE qty = qty + 1', [$c->used_item_id]);
             }
             self::history((int) $c->code, 'Upgrade cancelled: ' . ($c->from_val !== '' ? $c->part . ' ' . $c->from_val . ' to ' . $c->to_val : $c->part . ' ' . $c->to_val) . ' undone' . ($c->used_item_id ? ', part back in stock' : ''), $userId);
             DB::table('consumptions')->where('id', $id)->delete();
-            Audit::log('delete', 'upgrade', $id, self::bc((int) $c->code) . ' · ' . ($c->from_val !== '' ? $c->part . ' ' . $c->from_val . ' to ' . $c->to_val : $c->part . ' ' . $c->to_val));
+            Audit::log('delete', 'upgrade', $id, ($blocked ? 'FORCED by Admin · ' : '') . self::bc((int) $c->code) . ' · ' . ($c->from_val !== '' ? $c->part . ' ' . $c->from_val . ' to ' . $c->to_val : $c->part . ' ' . $c->to_val));
         });
     }
 }

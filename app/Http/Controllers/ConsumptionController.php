@@ -108,9 +108,10 @@ class ConsumptionController extends Controller
     {
         abort_unless(DB::table('consumptions')->where('id', $id)->exists(), 404);
         try {
-            Moves::deleteConsumption($id, $request->user()->id);
+            Moves::deleteConsumption($id, $request->user()->id, $request->boolean('force') && \App\Support\Perm::isAdmin());
         } catch (RuntimeException $e) {
-            return redirect()->route('consumption.index')->with('bad', $e->getMessage());
+            $r = redirect()->route('consumption.index')->with('bad', $e->getMessage());
+            return \App\Support\Perm::isAdmin() ? $r->with('force_id', $id) : $r;
         }
         return redirect()->route('consumption.index')->with('ok', 'Upgrade deleted. The old config is back and any part taken from stock is back in stock.');
     }

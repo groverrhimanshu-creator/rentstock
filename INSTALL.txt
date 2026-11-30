@@ -661,3 +661,6 @@ STEP 41zd - Dashboard cards open only their own data
 
 STEP 41ze - Tasks redesigned (dashboard card and Tasks page)
   * One card per task: title, due date, status tag; buttons Done / Reschedule / Edit. Done and Reschedule open a small labelled form under the task. No migration.
+
+STEP 41zf - Admin can force-delete a blocked upgrade
+  * When "This upgrade cannot be deleted..." appears, the Admin sees a red bar "Delete anyway" under the title. Part goes back to stock; old config returns only if the device still has the upgraded config. Logged in the audit log as FORCED. No migration.
