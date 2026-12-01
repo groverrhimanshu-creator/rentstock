@@ -236,6 +236,11 @@ Route::middleware(['auth', 'role'])->group(function () {
         Route::get('/my/rentals', [PortalController::class, 'portal'])->name('portal');
         Route::get('/my/invoices', [PortalController::class, 'invoices'])->name('myinv');
         Route::get('/my/returns', [PortalController::class, 'returns'])->name('myret');
+        Route::get('/my/requests', [\App\Http\Controllers\CustomerTasksController::class, 'index'])->name('mytasks.index');
+        Route::post('/my/requests', [\App\Http\Controllers\CustomerTasksController::class, 'store'])->name('mytasks.store');
+        Route::get('/my/requests/{id}/edit', [\App\Http\Controllers\CustomerTasksController::class, 'edit'])->whereNumber('id')->name('mytasks.edit');
+        Route::put('/my/requests/{id}', [\App\Http\Controllers\CustomerTasksController::class, 'update'])->whereNumber('id')->name('mytasks.update');
+        Route::post('/my/requests/{id}/done', [\App\Http\Controllers\CustomerTasksController::class, 'done'])->whereNumber('id')->name('mytasks.done');
         Route::get('/my/rental/{id}', [RentalController::class, 'mine'])->whereNumber('id')->name('my.rental.show');
         Route::get('/my/sale/{id}', [SaleController::class, 'mine'])->whereNumber('id')->name('my.sale.show');
     });

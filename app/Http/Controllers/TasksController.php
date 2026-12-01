@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Perm;
+use App\Support\TaskMeta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +19,7 @@ class TasksController extends Controller
         $t = DB::table('tasks')->where('id', $id)->first();
         abort_unless($t, 404);
         $me = $request->user()->id;
-        $ok = Perm::has('tasks.manage') || (int) $t->created_by === $me || (!$owner && (int) $t->user_id === $me);
+        $ok = Perm::has('tasks.manage') || (int) $t->created_by === $me || (!$owner && ((int) $t->user_id === $me || TaskMeta::shared($t, $request->user())));
         abort_unless($ok, 403, 'This task is not yours.');
         return $t;
     }
@@ -40,15 +41,48 @@ class TasksController extends Controller
         return DB::table('users')->whereIn('role', ['admin', 'subadmin'])->where('active', 1)->orderBy('name')->get(['id', 'name', 'role']);
     }
 
-    /* The person a task is given to: only the managers may choose somebody else. */
-    private function assignee(Request $request): ?int
+    /* Who a task is given to: [user id, assigned_all]. Only the managers may choose somebody else, or "all" (everybody on the team). */
+    private function assignee(Request $request): ?array
     {
         $me = $request->user()->id;
-        $to = (int) $request->input('assigned_to', $me);
-        if ($to === $me || !Perm::has('tasks.manage')) {
-            return $me;
+        $raw = (string) $request->input('assigned_to', (string) $me);
+        if (!Perm::has('tasks.manage')) {
+            return [$me, 0];
         }
-        return $this->staff()->contains('id', $to) ? $to : null;
+        if ($raw === 'all') {
+            return [$me, 1];
+        }
+        $to = (int) $raw;
+        if ($to === $me) {
+            return [$me, 0];
+        }
+        return $this->staff()->contains('id', $to) ? [$to, 0] : null;
+    }
+
+    /* The checks every task needs: customer, purpose, priority and notes. Returns [data, error]. */
+    private function core(Request $request): array
+    {
+        $cid = (int) $request->input('customer_id');
+        if (!$cid || !DB::table('customers')->where('id', $cid)->exists()) {
+            return [null, 'Choose the customer this task is for.'];
+        }
+        $purpose = (string) $request->input('purpose', '');
+        if (!in_array($purpose, TaskMeta::PURPOSES, true)) {
+            return [null, 'Choose the purpose of the task.'];
+        }
+        $priority = (string) $request->input('priority', '');
+        if (!in_array($priority, TaskMeta::PRIORITIES, true)) {
+            return [null, 'Choose the priority of the task.'];
+        }
+        $notes = trim((string) $request->input('notes', ''));
+        if ($notes === '') {
+            return [null, 'Notes are required. Write the details of the task.'];
+        }
+        $title = trim((string) $request->input('title', ''));
+        if ($title === '') {
+            $title = $purpose . ' - ' . (string) DB::table('customers')->where('id', $cid)->value('name');
+        }
+        return [['customer_id' => $cid, 'purpose' => $purpose, 'priority' => $priority, 'notes' => mb_substr($notes, 0, 1000), 'title' => mb_substr($title, 0, 200)], null];
     }
 
     public function index(Request $request)
@@ -66,7 +100,7 @@ class TasksController extends Controller
         $base = function () use ($scope, $me, $who) {
             $q = DB::table('tasks as k');
             if ($scope === 'mine') {
-                $q->where('k.user_id', $me);
+                TaskMeta::visible($q, request()->user(), 'k');
             } elseif ($scope === 'given') {
                 $q->where('k.created_by', $me)->where('k.user_id', '!=', $me);
             } elseif ($who) {
@@ -74,8 +108,8 @@ class TasksController extends Controller
             }
             return $q;
         };
-        $q = $base()->leftJoin('users as u', 'u.id', '=', 'k.user_id')->leftJoin('users as g', 'g.id', '=', 'k.created_by')
-            ->select('k.*', 'u.name as assignee', 'g.name as giver');
+        $q = $base()->leftJoin('users as u', 'u.id', '=', 'k.user_id')->leftJoin('users as g', 'g.id', '=', 'k.created_by')->leftJoin('customers as cu', 'cu.id', '=', 'k.customer_id')
+            ->select('k.*', 'u.name as assignee', 'g.name as giver', 'cu.name as customer');
         if ($f === 'done') {
             $q->where('k.status', 'done')->orderByDesc('k.done_at');
         } else {
@@ -85,7 +119,7 @@ class TasksController extends Controller
             } elseif ($f === 'today') {
                 $q->where('k.due_date', $today);
             }
-            $q->orderBy('k.due_date')->orderBy('k.id');
+            $q->orderBy('k.due_date')->orderByRaw("field(k.priority, 'Urgent', 'High', 'Normal', 'Low')")->orderBy('k.id');
         }
         $n = [
             'open' => $base()->where('k.status', 'open')->count(),
@@ -104,7 +138,7 @@ class TasksController extends Controller
                     (select count(*) from tasks k where k.user_id = u.id and k.status = 'done') as n_done", [$today, $today])->get();
         }
         return view('tasks.index', ['rows' => $q->paginate(25)->withQueryString(), 'f' => $f, 'n' => $n, 'today' => $today, 'scope' => $scope, 'who' => $who,
-            'manager' => $manager, 'team' => $team, 'staff' => $manager ? $this->staff() : collect(), 'me' => $me]);
+            'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name']), 'manager' => $manager, 'team' => $team, 'staff' => $manager ? $this->staff() : collect(), 'me' => $me]);
     }
 
     /* Download the task list as a CSV: managers get everybody's tasks, everybody else his own (given to him or by him). */
@@ -113,7 +147,7 @@ class TasksController extends Controller
         $me = $request->user()->id;
         $f = $request->query('f');
         $q = DB::table('tasks as k')->leftJoin('users as u', 'u.id', '=', 'k.user_id')->leftJoin('users as g', 'g.id', '=', 'k.created_by')
-            ->select('k.*', 'u.name as assignee', 'g.name as giver')->orderBy('k.status')->orderBy('k.due_date');
+            ->leftJoin('customers as cu', 'cu.id', '=', 'k.customer_id')->select('k.*', 'u.name as assignee', 'g.name as giver', 'cu.name as customer')->orderBy('k.status')->orderBy('k.due_date');
         if (!Perm::has('tasks.manage')) {
             $q->where(fn ($w) => $w->where('k.user_id', $me)->orWhere('k.created_by', $me));
         }
@@ -124,9 +158,9 @@ class TasksController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $h = fopen('php://output', 'w');
             fwrite($h, "\xEF\xBB\xBF");
-            fputcsv($h, ['Task', 'For', 'Given by', 'Due date', 'Status', 'Done on', 'Times rescheduled', 'Notes'], ',', '"', '');
+            fputcsv($h, ['Task', 'Customer', 'Purpose', 'Priority', 'For', 'Given by', 'Due date', 'Status', 'Done on', 'Times rescheduled', 'Notes'], ',', '"', '');
             foreach ($rows as $r) {
-                fputcsv($h, [$r->title, $r->assignee, $r->giver, date('d/m/Y', strtotime($r->due_date)), $r->status === 'done' ? 'Done' : ($r->due_date < now()->toDateString() ? 'Overdue' : 'Open'),
+                fputcsv($h, [$r->title, $r->customer, $r->purpose, $r->priority, $r->assigned_all == 1 ? 'Everybody' : ($r->assigned_all == 2 ? 'All admins' : $r->assignee), $r->giver, date('d/m/Y', strtotime($r->due_date)), $r->status === 'done' ? 'Done' : ($r->due_date < now()->toDateString() ? 'Overdue' : 'Open'),
                     $r->done_at ? date('d/m/Y', strtotime($r->done_at)) : '', $r->moved, $r->notes], ',', '"', '');
             }
             fclose($h);
@@ -135,44 +169,48 @@ class TasksController extends Controller
 
     public function store(Request $request)
     {
-        $title = trim((string) $request->input('title', ''));
         $due = $this->date($request->input('due_date'));
-        if ($title === '') {
-            return back()->withInput()->withErrors(['form' => 'Write what the task is.']);
-        }
         if (!$due) {
             return back()->withInput()->withErrors(['form' => 'Choose a due date.']);
+        }
+        [$d, $err] = $this->core($request);
+        if ($err) {
+            return back()->withInput()->withErrors(['form' => $err]);
         }
         $to = $this->assignee($request);
         if (!$to) {
             return back()->withInput()->withErrors(['form' => 'Choose who the task is for.']);
         }
-        $newId = DB::table('tasks')->insertGetId(['user_id' => $to, 'created_by' => $request->user()->id, 'title' => mb_substr($title, 0, 200), 'notes' => trim((string) $request->input('notes', '')) ?: null,
+        $newId = DB::table('tasks')->insertGetId($d + ['user_id' => $to[0], 'assigned_all' => $to[1], 'created_by' => $request->user()->id,
             'due_date' => $due, 'status' => 'open', 'created_at' => now(), 'updated_at' => now()]);
-        $this->event($request, DB::table('tasks')->where('id', $newId)->first(), 'added', trim((string) $request->input('notes', '')), null, $due);
-        \App\Support\Audit::log('add', 'task', (string) $newId, mb_substr($title, 0, 80) . ' · for ' . DB::table('users')->where('id', $to)->value('name') . ' · due ' . $due);
-        return redirect()->route('tasks.index', $to === $request->user()->id ? [] : ['scope' => 'given'])->with('ok', 'Task added');
+        $this->event($request, DB::table('tasks')->where('id', $newId)->first(), 'added', $d['notes'], null, $due);
+        \App\Support\Audit::log('add', 'task', (string) $newId, mb_substr($d['title'], 0, 80) . ' · for ' . ($to[1] ? 'everybody' : DB::table('users')->where('id', $to[0])->value('name')) . ' · due ' . $due);
+        return redirect()->route('tasks.index', $to[0] === $request->user()->id ? [] : ['scope' => 'given'])->with('ok', 'Task added');
     }
 
     public function edit(Request $request, int $id)
     {
-        return view('tasks.edit', ['t' => $this->task($request, $id), 'staff' => Perm::has('tasks.manage') ? $this->staff() : collect()]);
+        return view('tasks.edit', ['t' => $this->task($request, $id), 'staff' => Perm::has('tasks.manage') ? $this->staff() : collect(),
+            'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name'])]);
     }
 
     public function update(Request $request, int $id)
     {
         $t = $this->task($request, $id);
-        $title = trim((string) $request->input('title', ''));
         $due = $this->date($request->input('due_date'));
-        if ($title === '' || !$due) {
-            return back()->withInput()->withErrors(['form' => 'A task needs a title and a due date.']);
+        if (!$due) {
+            return back()->withInput()->withErrors(['form' => 'Choose a due date.']);
         }
-        $to = Perm::has('tasks.manage') ? $this->assignee($request) : (int) $t->user_id;
+        [$d, $err] = $this->core($request);
+        if ($err) {
+            return back()->withInput()->withErrors(['form' => $err]);
+        }
+        $to = Perm::has('tasks.manage') ? $this->assignee($request) : [(int) $t->user_id, (int) $t->assigned_all];
         if (!$to) {
             return back()->withInput()->withErrors(['form' => 'Choose who the task is for.']);
         }
-        DB::table('tasks')->where('id', $id)->update(['title' => mb_substr($title, 0, 200), 'notes' => trim((string) $request->input('notes', '')) ?: null,
-            'due_date' => $due, 'user_id' => $to, 'moved' => $t->moved + ($due !== $t->due_date ? 1 : 0), 'updated_at' => now()]);
+        DB::table('tasks')->where('id', $id)->update($d + ['due_date' => $due, 'user_id' => $to[0], 'assigned_all' => $to[1],
+            'moved' => $t->moved + ($due !== $t->due_date ? 1 : 0), 'updated_at' => now()]);
         $this->event($request, DB::table('tasks')->where('id', $id)->first(), 'edited', null, $t->due_date, $due);
         return redirect()->route('tasks.index')->with('ok', 'Task updated');
     }

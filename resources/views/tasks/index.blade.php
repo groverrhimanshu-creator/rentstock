@@ -9,12 +9,15 @@
 @if ($can('create'))
 <div class="cd"><h3>Add a task</h3>
     <form method="post" action="{{ route('tasks.store') }}" class="fg" autocomplete="off">@csrf
-        <label class="f" style="grid-column:span 2"><span>Task</span><input name="title" value="{{ old('title') }}" maxlength="200" placeholder="for example: send the quotation to KPI" required></label>
-        <label class="f"><span>Due date</span><input type="date" name="due_date" value="{{ old('due_date', $today) }}" required></label>
+        <label class="f"><span>Customer *</span><select name="customer_id" required><option value="">Select customer</option>@foreach ($customers as $cu)<option value="{{ $cu->id }}" @selected((string) old('customer_id') === (string) $cu->id)>{{ $cu->name }}</option>@endforeach</select></label>
+        <label class="f"><span>Purpose of task *</span><select name="purpose" required><option value="">Select purpose</option>@foreach (\App\Support\TaskMeta::PURPOSES as $o)<option @selected(old('purpose') === $o)>{{ $o }}</option>@endforeach</select></label>
+        <label class="f"><span>Priority *</span><select name="priority" required>@foreach (\App\Support\TaskMeta::PRIORITIES as $o)<option @selected(old('priority', 'Normal') === $o)>{{ $o }}</option>@endforeach</select></label>
+        <label class="f"><span>Due date *</span><input type="date" name="due_date" value="{{ old('due_date', $today) }}" required></label>
         @if ($manager)
-            <label class="f"><span>Give it to</span><select name="assigned_to">@foreach ($staff as $s)<option value="{{ $s->id }}" @selected((int) old('assigned_to', $me) === (int) $s->id)>{{ $s->name }}{{ $s->id === $me ? ' (me)' : '' }} - {{ $s->role === 'admin' ? 'Admin' : 'SubAdmin' }}</option>@endforeach</select></label>
+            <label class="f"><span>Assign to</span><select name="assigned_to"><option value="all" @selected(old('assigned_to') === 'all')>All (everybody on the team)</option>@foreach ($staff as $s)<option value="{{ $s->id }}" @selected((string) old('assigned_to', $me) === (string) $s->id)>{{ $s->name }}{{ $s->id === $me ? ' (me)' : '' }} - {{ $s->role === 'admin' ? 'Admin' : 'SubAdmin' }}</option>@endforeach</select></label>
         @endif
-        <label class="f" style="grid-column:1/-1"><span>Notes (optional)</span><input name="notes" value="{{ old('notes') }}" maxlength="1000"></label>
+        <label class="f" style="grid-column:span 2"><span>Task title (optional)</span><input name="title" value="{{ old('title') }}" maxlength="200" placeholder="Left empty, the purpose and customer are used"></label>
+        <label class="f" style="grid-column:1/-1"><span>Notes *</span><textarea name="notes" rows="2" maxlength="1000" required placeholder="Write the details of the task">{{ old('notes') }}</textarea></label>
         <div><button class="ab solid">Add task</button></div>
     </form>
 </div>
@@ -52,15 +55,16 @@
         @endforeach
     </div>
     <div class="tw"><table class="t">
-        <thead><tr><th>Task</th>@if ($team_on)<th>For</th><th>Given by</th>@endif<th>Due</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Task</th><th>Customer</th><th>Priority</th>@if ($team_on)<th>For</th><th>Given by</th>@endif<th>Due</th><th>Status</th><th></th></tr></thead>
         <tbody>
             @forelse ($rows as $r)
                 @php($late = $r->status === 'open' && $r->due_date < $today)
                 @php($days = (int) \Carbon\Carbon::parse($r->due_date)->diffInDays(\Carbon\Carbon::parse($today)))
                 @php($mineOrBoss = $manager || (int) $r->created_by === $me || (int) $r->user_id === $me)
                 <tr @if ($late) style="background:rgba(179,38,30,.07)" @endif>
-                    <td><b>{{ $r->title }}</b>@if ($r->notes)<br><small class="hint">{{ $r->notes }}</small>@endif @if ($r->moved > 0)<br><small class="hint">moved {{ $r->moved }} time{{ $r->moved === 1 ? '' : 's' }}</small>@endif</td>
-                    @if ($team_on)<td>{{ (int) $r->user_id === $me ? 'Me' : $r->assignee }}</td>
+                    <td><b>{{ $r->title }}</b>@if ($r->purpose)<br><small class="hint">{{ $r->purpose }}</small>@endif @if ($r->notes)<br><small class="hint">{{ $r->notes }}</small>@endif @if ($r->moved > 0)<br><small class="hint">moved {{ $r->moved }} time{{ $r->moved === 1 ? '' : 's' }}</small>@endif</td>
+                    <td>{{ $r->customer ?: '-' }}</td><td><span class="pill {{ \App\Support\TaskMeta::priorityPill((string) $r->priority) }}">{{ $r->priority ?: 'Normal' }}</span></td>
+                    @if ($team_on)<td>{{ (int) $r->assigned_all === 1 ? 'Everybody' : ((int) $r->assigned_all === 2 ? 'All admins' : ((int) $r->user_id === $me ? 'Me' : $r->assignee)) }}</td>
                     <td>{{ (int) $r->created_by === $me ? 'Me' : ($r->giver ?? '-') }}</td>@endif
                     <td>{{ \Carbon\Carbon::parse($r->due_date)->format('d/m/Y') }}</td>
                     <td>
@@ -83,7 +87,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td class="empty" colspan="{{ $team_on ? 6 : 4 }}">{{ $f === 'done' ? 'Nothing done yet' : 'No tasks here' }}</td></tr>
+                <tr><td class="empty" colspan="{{ $team_on ? 8 : 6 }}">{{ $f === 'done' ? 'Nothing done yet' : 'No tasks here' }}</td></tr>
             @endforelse
         </tbody>
     </table></div>

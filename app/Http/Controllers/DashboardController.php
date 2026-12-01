@@ -43,9 +43,10 @@ class DashboardController extends Controller
         if (Schema::hasTable('tasks')) {
             $uid = auth()->id();
             $today = now()->toDateString();
-            $c['tasks_overdue'] = DB::table('tasks')->where('user_id', $uid)->where('status', 'open')->where('due_date', '<', $today)->count();
+            $me = auth()->user();
+            $c['tasks_overdue'] = \App\Support\TaskMeta::visible(DB::table('tasks'), $me)->where('status', 'open')->where('due_date', '<', $today)->count();
             $c['team_overdue'] = \App\Support\Perm::has('tasks.manage') ? DB::table('tasks')->where('status', 'open')->where('user_id', '!=', $uid)->where('due_date', '<', $today)->count() : 0;
-            $tasks = DB::table('tasks')->where('user_id', $uid)->where('status', 'open')->where('due_date', '<=', $today)->orderBy('due_date')->limit(6)->get(['id', 'title', 'due_date']);
+            $tasks = \App\Support\TaskMeta::visible(DB::table('tasks'), $me)->where('status', 'open')->where('due_date', '<=', $today)->orderBy('due_date')->limit(6)->get(['id', 'title', 'due_date', 'priority']);
         }
         return view('dashboard', ['c' => $c, 'due' => $due, 'latest' => $latest, 'tasks' => $tasks]);
     }

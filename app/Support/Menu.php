@@ -13,22 +13,22 @@ class Menu
     public const PAGES = [
         'rental' => 'Rental', 'return' => 'Return', 'replacement' => 'Replacement',
         'consumption' => 'Upgrade Assets', 'barcodes' => 'Print Barcodes', 'payments' => 'Payments & Reminders',
-        'reports' => 'Reports', 'portal' => 'My Rentals', 'myinv' => 'Invoices & Challans', 'myret' => 'Return History',
+        'reports' => 'Reports', 'portal' => 'My Rentals', 'myinv' => 'Invoices & Challans', 'myret' => 'Return History', 'mytasks' => 'My Requests',
     ];
 
-    private const CUSTOMER_PAGES = ['portal', 'myinv', 'myret'];
+    private const CUSTOMER_PAGES = ['portal', 'myinv', 'myret', 'mytasks'];
 
     public static function for(string $role): array
     {
         $routes = [
             'rental' => 'rental.index', 'return' => 'return.index', 'replacement' => 'replacement.index', 'consumption' => 'consumption.index',
             'barcodes' => 'barcodes.index', 'payments' => 'payments.index', 'reports' => 'reports.index',
-            'portal' => 'portal', 'myinv' => 'myinv', 'myret' => 'myret',
+            'portal' => 'portal', 'myinv' => 'myinv', 'myret' => 'myret', 'mytasks' => 'mytasks.index',
         ];
         $page = fn (string $slug, string $icon = 'box') => ['id' => $slug, 'label' => self::PAGES[$slug], 'icon' => $icon, 'url' => route($routes[$slug])];
 
         if ($role === 'customer') {
-            return [$page('portal', 'rent'), $page('myinv', 'doc'), $page('myret', 'back')];
+            return [$page('portal', 'rent'), $page('myinv', 'doc'), $page('myret', 'back'), $page('mytasks', 'doc')];
         }
 
         $masters = [];
@@ -157,7 +157,7 @@ class Menu
         if (str_starts_with($name, 'reports.')) {
             return 'report:' . (int) request()->query('tab', 0);
         }
-        foreach (['salereturn.' => 'salereturn', 'rental.' => 'rental', 'return.' => 'return', 'replacement.' => 'replacement', 'consumption.' => 'consumption', 'barcodes.' => 'barcodes', 'payments.' => 'payments', 'reports.' => 'reports', 'my.' => 'myinv'] as $prefix => $id) {
+        foreach (['mytasks.' => 'mytasks', 'salereturn.' => 'salereturn', 'rental.' => 'rental', 'return.' => 'return', 'replacement.' => 'replacement', 'consumption.' => 'consumption', 'barcodes.' => 'barcodes', 'payments.' => 'payments', 'reports.' => 'reports', 'my.' => 'myinv'] as $prefix => $id) {
             if (str_starts_with($name, $prefix)) {
                 return $id;
             }
