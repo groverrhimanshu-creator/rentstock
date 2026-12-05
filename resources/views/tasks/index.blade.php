@@ -1,10 +1,10 @@
 @extends('layouts.app')
 @section('title', 'Tasks')
 @section('content')
-@php($can = fn ($a) => \App\Support\Perm::has('tasks.' . $a))
-@php($team_on = \App\Support\Features::taskAssign())
-@php($qs = ['scope' => $scope, 'who' => $who ?: null])
 @php
+$can = fn ($a) => \App\Support\Perm::has('tasks.' . $a);
+$team_on = \App\Support\Features::taskAssign();
+$qs = ['scope' => $scope, 'who' => $who ?: null];
 $th = function ($key, $label, $cls = '') use ($sort, $dir, $f, $qs) { $nd = $sort === $key && $dir === 'asc' ? 'desc' : 'asc'; $url = route('tasks.index', array_filter($qs + ['f' => $f, 'sort' => $key, 'dir' => $nd])); return '<th' . ($cls ? ' class="' . $cls . '"' : '') . '><a href="' . e($url) . '" style="color:inherit;text-decoration:none;white-space:nowrap">' . e($label) . ($sort === $key ? ($dir === 'asc' ? ' ▲' : ' ▼') : ' <span style="opacity:.35">↕</span>') . '</a></th>'; };
 @endphp
 <div class="pg"><h2>Tasks<small>A task still open after its due date shows in red, here and on the dashboard</small></h2><div class="rowx"><a class="ab" href="{{ route('tasks.export') }}">Download task list</a>@if ($manager || \App\Support\Perm::isAdmin())<a class="ab" href="{{ route('tasks.history') }}">Task history report</a>@endif</div></div>
