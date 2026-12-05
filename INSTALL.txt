@@ -716,3 +716,5 @@ STEP 41zo - No-barcode item box adds on pick
 
 STEP 41zp - Add a no-barcode piece by typing / scanning its serial number
   * Sale, New challan, Edit challan: in the no-barcode item box (and, on Sale, also the main scan box) type or scan a serial number and press Enter: that piece is added at once with its serial (quantity 1 each; the same item's next serial raises the quantity). A part of a serial (4+ characters) works when only one piece matches. No ticking of boxes needed. The tick list stays for those who prefer it. No migration.
+
+STEP 41zq - Console error "Invalid or unexpected token" (line 7) fixed: the font stylesheet onload attribute had stray backslashes. No migration.
