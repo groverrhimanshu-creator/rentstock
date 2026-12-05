@@ -66,6 +66,12 @@
             $('qserbox').hidden = !list.length;
         }
         $('qitem').addEventListener('change', function () { var o = this.options[this.selectedIndex]; $('qrent').value = o && o.value ? (o.getAttribute('data-rent') || '') : ''; showSer(); });
+        $('qitem').addEventListener('itempicked', function () {
+            var id = $('qitem').value, n = qadded.length;
+            if (!id || ((C.serials || {})[id] || []).length) { return; }
+            $('qaddbtn').click();
+            if (qadded.length > n) { var b = $('qitem').parentNode.querySelector('input[type=text]'); if (b) { b.value = ''; b.focus(); } }
+        });
         $('qaddbtn').addEventListener('click', function () {
             var o = $('qitem').options[$('qitem').selectedIndex], q = Math.floor(Number($('qqty').value) || 0), r = $('qrent').value;
             if (!o || !o.value) { err('Select the item to add.'); return; }

@@ -86,6 +86,13 @@
     }
     var sel = $('q-item');
     sel.addEventListener('change', showSer);
+    /* choosing an item in the search box adds it at once, unless it has serial numbers to tick first */
+    sel.addEventListener('itempicked', function () {
+        var id = sel.value, n = rows.length;
+        if (!id || (((window.RENT || {}).serials || {})[id] || []).length) { return; }
+        $('q-add').click();
+        if (rows.length > n) { var b = sel.parentNode.querySelector('input[type=text]'); if (b) { b.value = ''; b.focus(); } }
+    });
     sel.addEventListener('change', function () { var o = sel.options[sel.selectedIndex]; if (o && o.value) { $('q-rent').value = o.getAttribute('data-rent') || 0; } });
     $('q-add').addEventListener('click', function () {
         var o = sel.options[sel.selectedIndex], q = parseInt($('q-qty').value, 10), eb = $('clienterr');

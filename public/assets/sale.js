@@ -257,6 +257,13 @@
         box.hidden = !list.length;
     }
     $('qitem').addEventListener('change', showSerials);
+    /* choosing an item in the search box adds it (quantity 1, or the quantity typed) at once; items that have serial numbers wait so the pieces can be ticked */
+    $('qitem').addEventListener('itempicked', function () {
+        var id = $('qitem').value, before = lines.reduce(function (a, l) { return a + (l.qty || 0); }, 0);
+        if (!id || ((C.serials || {})[id] || []).length) { return; }
+        $('qadd').click();
+        if (lines.reduce(function (a, l) { return a + (l.qty || 0); }, 0) > before) { $('qitem').value = ''; $('qqty').value = 1; showSerials(); var b = $('qitem').parentNode.querySelector('input[type=text]'); if (b) { b.value = ''; b.focus(); } }
+    });
 
     /* ---- Sale / Rental invoice ---- */
     var oldPrices = {};

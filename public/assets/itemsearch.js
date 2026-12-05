@@ -36,6 +36,7 @@
         function pick(v) {
             sel.value = v; box.value = chosenText(); closePop();
             sel.dispatchEvent(new Event('change', { bubbles: true }));
+            sel.dispatchEvent(new CustomEvent('itempicked', { bubbles: true }));   // pages that add the item straight away listen to this
         }
         function draw() {
             list = matches(box.value);

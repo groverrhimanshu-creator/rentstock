@@ -710,3 +710,6 @@ STEP 41zm - Serial list cleanup, serials and item search for no-barcode items in
 STEP 41zn - Sale return scan/search; purchase edit "With barcode" no longer blocked by stock count
   * New sale return: a "Scan or type the returned barcode / item name" box with Tick, Tick all and Clear (Enter ticks the matching row), like the Return screen.
   * Edit purchase: making a count-only line "With barcode" always makes the barcodes; if the stock count is lower than the line quantity (some already sold or never counted) only what is counted comes off. No migration.
+
+STEP 41zo - No-barcode item box adds on pick
+  * Sale, New challan, Edit challan: type or search the item in the "no barcode" box and press Enter (or click it): it is added at once (quantity from the Qty box, 1 by default). Items that have serial numbers wait, so the pieces can be ticked and Add pressed. No migration.
