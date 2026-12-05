@@ -255,7 +255,13 @@ class Purchases
                     if ($tags && count($tags) !== $qty) {
                         throw new \RuntimeException('"' . ($names[$itemId] ?? '') . '": to make it a barcoded item enter ' . $qty . ' brand tag' . ($qty === 1 ? '' : 's') . ' in "New brand tags", one for each piece, separated by commas. You entered ' . count($tags) . '.');
                     }
-                    self::bumpQty((int) $l->item_id, -(int) $l->qty, 'the line "' . ($names[$l->item_id] ?? '') . '" became a barcoded line');
+                    // the old count comes off stock; if fewer are counted than the line says (some already sold or never counted), only what is there comes off
+                    if (!Stock::unstocked([(int) $l->item_id])) {
+                        $haveQ = (int) DB::table('item_qty')->where('item_id', $l->item_id)->value('qty');
+                        if ($haveQ > 0) {
+                            DB::table('item_qty')->where('item_id', $l->item_id)->decrement('qty', min($haveQ, (int) $l->qty));
+                        }
+                    }
                     $cfg = $new['config'] !== '' ? $new['config'] : (string) ($names[$itemId] ?? '');
                     $newCodes = Barcodes::allocate($qty);
                     $now = now();

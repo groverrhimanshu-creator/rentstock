@@ -13,6 +13,8 @@
     </div>
     <div class="cd" id="box" hidden>
         <h3>Items sold to this customer</h3>
+        <div class="rowx" style="margin-bottom:10px"><input id="scan" data-camscan="Scan each returned item" class="ctl" placeholder="Scan or type the returned barcode / item name, then Enter" style="flex:1;max-width:380px" autocomplete="off"><button type="button" class="ab" id="scanbtn">Tick</button><button type="button" class="ab" id="selall">Tick all</button><button type="button" class="ab" id="selnone">Clear</button></div>
+        <div class="msg bad" id="scanerr" hidden></div>
         <div class="tw" style="max-height:480px;overflow:auto"><table class="t"><thead><tr><th></th><th>Barcode</th><th>Item</th><th>Invoice</th><th class="num">Rate</th><th>Qty back</th><th>Condition</th></tr></thead><tbody id="rows"></tbody></table></div>
         <label class="f" style="margin-top:10px"><span>Notes</span><input name="notes" maxlength="255" value="{{ old('notes') }}"></label>
         <p class="hint">Good items go back to stock. Damaged/Faulty items go to repair. The credit note uses the rate they were sold at.</p>
@@ -40,6 +42,25 @@
     }
     c.addEventListener('change', load);
     load();
+    /* scan or type a barcode (with or without the prefix) or part of an item name, press Enter: the matching row is ticked */
+    var scan = document.getElementById('scan'), er = document.getElementById('scanerr');
+    function boxes() { return [].slice.call(body.querySelectorAll('input[type=checkbox]')); }
+    function tick() {
+        var q = scan.value.trim().toUpperCase().replace(/\s+/g, ' '), digits = q.replace(/\s+/g, '').replace(/^\D+/, ''), hit = null, many = [];
+        if (!q) { return; }
+        boxes().forEach(function (cb) {
+            var tr = cb.closest('tr'), bc = (tr.querySelector('.bc') || {}).textContent || '', bd = bc.replace(/\D/g, ''), txt = tr.textContent.toUpperCase();
+            if (bc && (bc.toUpperCase() === q.replace(/\s+/g, '') || (/^\d{4,9}$/.test(digits) && bd === digits))) { hit = cb; }
+            else if (txt.indexOf(q) !== -1) { many.push(cb); }
+        });
+        var t = hit || (many.filter(function (x) { return !x.checked; })[0] || many[0] || null);
+        if (!t) { er.textContent = 'Nothing sold to this customer matches "' + scan.value.trim() + '".'; er.hidden = false; return; }
+        er.hidden = true; t.checked = true; t.closest('tr').scrollIntoView({ block: 'nearest' }); scan.value = ''; scan.focus();
+    }
+    document.getElementById('scanbtn').addEventListener('click', tick);
+    scan.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tick(); } });
+    document.getElementById('selall').addEventListener('click', function () { boxes().forEach(function (b) { b.checked = true; }); });
+    document.getElementById('selnone').addEventListener('click', function () { boxes().forEach(function (b) { b.checked = false; }); });
 })();
 </script>
 @endsection

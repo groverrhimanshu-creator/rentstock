@@ -706,3 +706,7 @@ STEP 41zm - Serial list cleanup, serials and item search for no-barcode items in
   * New challan and Edit challan: tick the serial numbers (brand tags) of the no-barcode pieces being given on rent. They show on the challan as "Serial no". A serial out on rent or sold is not offered again; it is offered again after the item comes back.
   * The "Items without a barcode" item box on Sale, New challan and Edit challan is now a search box with a drop-down list.
   * Migration 2026_12_05_000031 (rental_lines.serials). Run php artisan migrate --force.
+
+STEP 41zn - Sale return scan/search; purchase edit "With barcode" no longer blocked by stock count
+  * New sale return: a "Scan or type the returned barcode / item name" box with Tick, Tick all and Clear (Enter ticks the matching row), like the Return screen.
+  * Edit purchase: making a count-only line "With barcode" always makes the barcodes; if the stock count is lower than the line quantity (some already sold or never counted) only what is counted comes off. No migration.
