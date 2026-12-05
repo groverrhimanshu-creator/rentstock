@@ -44,6 +44,9 @@ class Sales
                 unset($pool[(int) $r->item_id][$t]);
             }
         }
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('rental_lines', 'serials')) {
+            return array_map(fn ($a) => array_keys($a), array_filter($pool));   // migration not run yet
+        }
         $out = DB::table('rental_lines')->whereNotNull('serials')->where('serials', '!=', '')->whereColumn('qty_back', '<', 'qty');
         if ($itemIds !== null) {
             $out->whereIn('item_id', $itemIds);
