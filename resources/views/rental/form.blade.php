@@ -85,6 +85,34 @@
         $('q-serbox').hidden = !list.length;
     }
     var sel = $('q-item');
+    function findSerial(map, text, skip) {
+        var q = String(text || '').trim().toUpperCase(), hit = [], exact = null;
+        if (q.length < 4) { return null; }
+        Object.keys(map || {}).forEach(function (id) {
+            (map[id] || []).forEach(function (s) {
+                if ((skip || {})[id + '|' + s]) { return; }
+                var u = String(s).toUpperCase();
+                if (u === q) { exact = { id: id, serial: s }; } else if (u.indexOf(q) !== -1) { hit.push({ id: id, serial: s }); }
+            });
+        });
+        return exact || (hit.length === 1 ? hit[0] : null);
+    }
+    function addSerial(text) {
+        var used = {};
+        rows.forEach(function (r) { (r.serials || []).forEach(function (t) { used[r.id + '|' + t] = 1; }); });
+        var m = findSerial((window.RENT || {}).serials, text, used), eb = $('clienterr');
+        if (!m) { return false; }
+        var o = sel.querySelector('option[value="' + m.id + '"]'), max = o ? o.getAttribute('data-max') : '', have = rows.filter(function (r) { return String(r.id) === String(m.id); })[0];
+        if (max !== '' && max != null && (have ? +have.qty : 0) + 1 > parseFloat(max)) { eb.textContent = 'Only ' + max + ' in stock.'; eb.hidden = false; return true; }
+        eb.hidden = true;
+        if (have) { have.qty = (+have.qty) + 1; have.serials = (have.serials || []).concat([m.serial]); }
+        else { rows.push({ id: m.id, name: o ? o.textContent.split(' · ')[0] : '', qty: 1, rent: o ? (o.getAttribute('data-rent') || 0) : 0, serials: [m.serial] }); }
+        paint(); return true;
+    }
+    document.addEventListener('keydown', function (e) {
+        var box = e.target;
+        if (e.key === 'Enter' && box.tagName === 'INPUT' && box.type === 'text' && box.parentNode === sel.parentNode && addSerial(box.value)) { e.preventDefault(); e.stopImmediatePropagation(); box.value = ''; sel.value = ''; }
+    }, true);
     sel.addEventListener('change', showSer);
     /* choosing an item in the search box adds it at once, unless it has serial numbers to tick first */
     sel.addEventListener('itempicked', function () {

@@ -58,6 +58,32 @@
         }).join('');
     }
     if ($('qaddbtn')) {
+        function findSerial(map, text, skip) {
+            var q = String(text || '').trim().toUpperCase(), hit = [], exact = null;
+            if (q.length < 4) { return null; }
+            Object.keys(map || {}).forEach(function (id) {
+                (map[id] || []).forEach(function (s) {
+                    if ((skip || {})[id + '|' + s]) { return; }
+                    var u = String(s).toUpperCase();
+                    if (u === q) { exact = { id: id, serial: s }; } else if (u.indexOf(q) !== -1) { hit.push({ id: id, serial: s }); }
+                });
+            });
+            return exact || (hit.length === 1 ? hit[0] : null);
+        }
+        function addSerial(text) {
+            var used = {};
+            qadded.forEach(function (a) { (a.serials || []).forEach(function (t) { used[a.id + '|' + t] = 1; }); });
+            var m = findSerial(C.serials, text, used);
+            if (!m) { return false; }
+            var o = $('qitem').querySelector('option[value="' + m.id + '"]'), have = qadded.filter(function (a) { return String(a.id) === String(m.id); })[0];
+            if (have) { have.qty = (+have.qty) + 1; have.serials = (have.serials || []).concat([m.serial]); }
+            else { qadded.push({ id: m.id, name: o ? o.getAttribute('data-name') : '', qty: 1, rent: o ? (o.getAttribute('data-rent') || 0) : 0, serials: [m.serial] }); }
+            err(''); qrender(); return true;
+        }
+        document.addEventListener('keydown', function (e) {
+            var box = e.target;
+            if (e.key === 'Enter' && box.tagName === 'INPUT' && box.type === 'text' && box.parentNode === $('qitem').parentNode && addSerial(box.value)) { e.preventDefault(); e.stopImmediatePropagation(); box.value = ''; $('qitem').value = ''; }
+        }, true);
         function showSer() {
             var id = $('qitem').value, list = (C.serials || {})[id] || [], used = {};
             qadded.forEach(function (a) { (a.serials || []).forEach(function (t) { if (String(a.id) === id) { used[t] = 1; } }); });

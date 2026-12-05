@@ -178,6 +178,7 @@
     function scanAdd() {
         var q = $('scan').value.trim();
         if (!q) { err('Type a full barcode, or pick an item from the suggestions.'); return; }
+        if (addSerial(q)) { $('scan').value = ''; $('sug').innerHTML = ''; $('scan').focus(); return; }
         var ts = terms(q);
         if (ts.length > 1) {   // several barcodes: add them now. Names: show what matches so the right ones can be picked.
             fetchMany(ts).then(function (r) {
@@ -248,6 +249,35 @@
         else { lines.push({ code: null, bc: '', item_id: +id, name: C.items[id].name, qty: n, price: C.items[id].price, serials: ser }); }
         err(''); showSerials(); render();
     });
+function findSerial(map, text, skip) {
+        var q = String(text || '').trim().toUpperCase(), hit = [], exact = null;
+        if (q.length < 4) { return null; }
+        Object.keys(map || {}).forEach(function (id) {
+            (map[id] || []).forEach(function (s) {
+                if ((skip || {})[id + '|' + s]) { return; }
+                var u = String(s).toUpperCase();
+                if (u === q) { exact = { id: id, serial: s }; } else if (u.indexOf(q) !== -1) { hit.push({ id: id, serial: s }); }
+            });
+        });
+        return exact || (hit.length === 1 ? hit[0] : null);
+    }
+    /* a serial number typed or scanned (full, or enough of it to be only one piece) and Enter adds that piece at once */
+    function addSerial(text) {
+        var used = {};
+        lines.forEach(function (l) { (l.serials || []).forEach(function (t) { used[l.item_id + '|' + t] = 1; }); });
+        var m = findSerial(C.serials, text, used);
+        if (!m) { return false; }
+        var opt = $('qitem').querySelector('option[value="' + m.id + '"]'), left = opt ? Number(opt.getAttribute('data-left')) || 0 : 0, unl = opt ? opt.getAttribute('data-unl') === '1' : true;
+        var have = lines.filter(function (l) { return !l.code && String(l.item_id) === String(m.id); })[0];
+        if (!unl && (have ? have.qty : 0) + 1 > left) { err('Only ' + left + ' left in stock.'); return true; }
+        if (have) { have.qty += 1; have.serials = (have.serials || []).concat([m.serial]); }
+        else { lines.push({ code: null, bc: '', item_id: +m.id, name: C.items[m.id].name, qty: 1, price: C.items[m.id].price, serials: [m.serial] }); }
+        err(''); showSerials(); render(); return true;
+    }
+    document.addEventListener('keydown', function (e) {
+        var box = e.target;
+        if (e.key === 'Enter' && box.tagName === 'INPUT' && box.type === 'text' && box.parentNode === $('qitem').parentNode && addSerial(box.value)) { e.preventDefault(); e.stopImmediatePropagation(); box.value = ''; $('qitem').value = ''; }
+    }, true);
     /* serial numbers of the chosen no-barcode item that are still in stock, less those already on this invoice */
     function showSerials() {
         var id = $('qitem').value, list = (C.serials || {})[id] || [], used = {}, box = $('qserbox'), out = $('qserlist');

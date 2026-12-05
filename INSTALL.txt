@@ -713,3 +713,6 @@ STEP 41zn - Sale return scan/search; purchase edit "With barcode" no longer bloc
 
 STEP 41zo - No-barcode item box adds on pick
   * Sale, New challan, Edit challan: type or search the item in the "no barcode" box and press Enter (or click it): it is added at once (quantity from the Qty box, 1 by default). Items that have serial numbers wait, so the pieces can be ticked and Add pressed. No migration.
+
+STEP 41zp - Add a no-barcode piece by typing / scanning its serial number
+  * Sale, New challan, Edit challan: in the no-barcode item box (and, on Sale, also the main scan box) type or scan a serial number and press Enter: that piece is added at once with its serial (quantity 1 each; the same item's next serial raises the quantity). A part of a serial (4+ characters) works when only one piece matches. No ticking of boxes needed. The tick list stays for those who prefer it. No migration.

@@ -16,7 +16,7 @@
         sel._combo = true;
         var isItem = sel.id !== 'qi-cat' && sel.id !== 'qi-brand', what = sel.id === 'qi-cat' ? 'category' : (sel.id === 'qi-brand' ? 'brand' : 'item / model / category');
         var box = document.createElement('input');
-        box.type = 'text'; box.autocomplete = 'off'; box.placeholder = 'Search ' + what; box.setAttribute('aria-label', 'Search ' + what);
+        box.type = 'text'; box.autocomplete = 'off'; box.placeholder = (sel.id === 'qitem' || sel.id === 'q-item') ? 'Item name, or scan / type a serial number, then Enter' : 'Search ' + what; box.setAttribute('aria-label', 'Search ' + what);
         box.className = sel.className || 'cellw'; box.style.width = '100%'; box.style.minWidth = '200px';
         sel.style.display = 'none';
         sel.parentNode.insertBefore(box, sel);
