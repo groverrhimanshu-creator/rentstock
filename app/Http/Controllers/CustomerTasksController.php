@@ -66,6 +66,7 @@ class CustomerTasksController extends Controller
     {
         $cid = $this->cid($request);
         $rows = DB::table('tasks')->where('customer_id', $cid)->whereIn('created_by', DB::table('users')->where('customer_id', $cid)->select('id'))
+            ->select('tasks.*')->selectRaw("(select e.note from task_events e where e.task_id = tasks.id and e.action = 'done' order by e.id desc limit 1) as close_note")
             ->orderByRaw("status = 'done'")->orderByDesc('id')->limit(100)->get();
         return view('mytasks.index', ['rows' => $rows, 'today' => now()->toDateString()]);
     }

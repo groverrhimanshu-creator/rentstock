@@ -45,4 +45,29 @@
     });
     $('addbody').addEventListener('input', function (e) { var i = e.target.getAttribute('data-i'); if (i != null) { added[i].rent = e.target.value; } });
     $('addbody').addEventListener('click', function (e) { var i = e.target.getAttribute('data-del'); if (i != null) { added.splice(+i, 1); render(); } });
+
+    /* items without a barcode: pick the item, quantity and rent, then Add */
+    var qadded = [];
+    function qrender() {
+        var box = $('qbox'); if (!box) { return; }
+        box.hidden = !qadded.length;
+        $('qbody').innerHTML = qadded.map(function (a, i) {
+            return '<tr><td>' + esc(a.name) + '<input type="hidden" name="qadd[' + i + '][item_id]" value="' + a.id + '"></td><td class="num"><input class="cell" type="number" min="1" step="1" name="qadd[' + i + '][qty]" data-q="' + i + '" value="' + esc(a.qty) + '"></td>' +
+                '<td><input class="cell" type="number" min="0" step="0.01" name="qadd[' + i + '][rent]" data-r="' + i + '" value="' + esc(a.rent) + '"></td><td><button type="button" class="ab sm danger" data-qdel="' + i + '">Remove</button></td></tr>';
+        }).join('');
+    }
+    if ($('qaddbtn')) {
+        $('qitem').addEventListener('change', function () { var o = this.options[this.selectedIndex]; $('qrent').value = o && o.value ? (o.getAttribute('data-rent') || '') : ''; });
+        $('qaddbtn').addEventListener('click', function () {
+            var o = $('qitem').options[$('qitem').selectedIndex], q = Math.floor(Number($('qqty').value) || 0), r = $('qrent').value;
+            if (!o || !o.value) { err('Select the item to add.'); return; }
+            if (q < 1) { err('Enter a quantity of 1 or more.'); return; }
+            if (r === '' || Number(r) < 0) { err('Enter the rent per month for one.'); return; }
+            if (qadded.some(function (a) { return String(a.id) === o.value; })) { err('This item is already added. Change its quantity in the list.'); return; }
+            qadded.push({ id: o.value, name: o.getAttribute('data-name'), qty: q, rent: r }); err(''); qrender();
+            $('qitem').value = ''; $('qqty').value = 1; $('qrent').value = '';
+        });
+        $('qbody').addEventListener('input', function (e) { var i = e.target.getAttribute('data-q'), j = e.target.getAttribute('data-r'); if (i != null) { qadded[i].qty = e.target.value; } if (j != null) { qadded[j].rent = e.target.value; } });
+        $('qbody').addEventListener('click', function (e) { var i = e.target.getAttribute('data-qdel'); if (i != null) { qadded.splice(+i, 1); qrender(); } });
+    }
 })();

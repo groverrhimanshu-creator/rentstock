@@ -18,7 +18,7 @@
     @foreach ($cards as [$icon, $label, $value, $screen, $cls])
         @php($need = str_starts_with($screen, 'inv:') ? 'stock.view' : ($screen === 'reports' ? 'reports.view' : $screen . '.view'))
         @if (\App\Support\Perm::has($need))
-        <a class="kc {{ $cls }}" href="{{ str_starts_with($screen, 'inv:@') ? route('stock.inventory', ['view' => substr($screen, 5)]) : (str_starts_with($screen, 'inv:') ? route('stock.inventory', array_filter(['status' => substr($screen, 4)])) : ($screen === 'reports' ? route('reports.index', ['tab' => 2]) : route($screen . '.index', in_array($screen, ['payments', 'tasks'], true) ? ['f' => 'overdue'] : []))) }}">{!! \App\Support\Icons::get($icon) !!}<span>{{ $label }}</span><b class="plain">{{ $value }}</b></a>
+        <a class="kc {{ $cls }}" href="{{ str_starts_with($screen, 'inv:@') ? route('stock.inventory', ['view' => substr($screen, 5)]) : (str_starts_with($screen, 'inv:') ? route('stock.inventory', array_filter(['status' => substr($screen, 4)])) : ($screen === 'reports' ? route('reports.index', ['tab' => 2]) : route($screen . '.index', in_array($screen, ['payments', 'tasks'], true) ? ($screen === 'tasks' ? ['f' => 'overdue', 'scope' => 'mine'] : ['f' => 'overdue']) : []))) }}">{!! \App\Support\Icons::get($icon) !!}<span>{{ $label }}</span><b class="plain">{{ $value }}</b></a>
         @else
         <span class="kc {{ $cls }}">{!! \App\Support\Icons::get($icon) !!}<span>{{ $label }}</span><b class="plain">{{ $value }}</b></span>
         @endif
@@ -31,7 +31,7 @@
     @foreach ($tasks as $tk)
         @php($late = $tk->due_date < now()->toDateString())
         <div class="tkr {{ $late ? 'late' : '' }}">
-            <div class="tkt"><b>{{ $tk->title }}</b><small>{{ $late ? 'Overdue, was due ' : 'Due today ' }}{{ \Carbon\Carbon::parse($tk->due_date)->format('d/m/Y') }}</small></div>
+            <div class="tkt"><b>{{ \App\Support\TaskMeta::no($tk->id) }} · {{ $tk->title }}</b><small>{{ $late ? 'Overdue, was due ' : 'Due today ' }}{{ \Carbon\Carbon::parse($tk->due_date)->format('d/m/Y') }}</small></div>
             <span class="pill {{ $late ? 'bad' : 'warn' }}">{{ $late ? 'Overdue' : 'Due today' }}</span>
             @if (\App\Support\Perm::has('tasks.edit'))@include('tasks._actions', ['tk' => $tk, 'today' => now()->toDateString(), 'canEditTask' => true])@endif
         </div>

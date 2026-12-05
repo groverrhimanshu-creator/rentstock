@@ -13,6 +13,8 @@ class PaymentController extends Controller
     public function index(Request $request)
     {
         $list = Dues::all();
+        $total = array_sum(array_map(fn ($x) => $x->bal, $list));   // always everything unpaid, even when only the overdue ones are listed
+        $over = count(array_filter($list, fn ($x) => $x->late > 0));
         $f = $request->query('f') === 'overdue' ? 'overdue' : '';
         if ($f) {
             $list = array_values(array_filter($list, fn ($x) => $x->late > 0));
@@ -20,8 +22,8 @@ class PaymentController extends Controller
         $n = \App\Support\Pager::size($request->query('n'));
         return view('payments.index', [
             'list' => \App\Support\Pager::ofArray($list, $n, $request), 'n' => $n, 'f' => $f,
-            'over' => count(array_filter($list, fn ($x) => $x->late > 0)),
-            'total' => array_sum(array_map(fn ($x) => $x->bal, $list)),
+            'over' => $over,
+            'total' => $total,
             'on' => Dues::remindOn(), 'every' => Dues::remindEvery(), 'everyOptions' => Dues::EVERY,
             'sent' => (int) DB::table('reminders')->count(),
             'log' => DB::table('reminders as r')->leftJoin('customers as c', 'c.id', '=', 'r.customer_id')->orderByDesc('r.id')->limit(8)->get(['r.created_at', 'r.to_email', 'r.subject', 'c.name as customer']),

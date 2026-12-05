@@ -17,7 +17,7 @@
         <thead><tr><th>When</th><th>Task</th><th>For</th><th>What happened</th><th>By</th><th>Note / reason</th></tr></thead>
         <tbody>
             @forelse ($rows as $e)
-                <tr><td>{{ \Carbon\Carbon::parse($e->created_at)->format('d/m/Y H:i') }}</td><td><b>{{ $e->title }}</b></td><td>{{ $e->for_name ?? '-' }}</td>
+                <tr><td>{{ \Carbon\Carbon::parse($e->created_at)->format('d/m/Y H:i') }}</td><td><small class="hint"><b>{{ \App\Support\TaskMeta::no($e->task_id) }}</b></small><br><b>{{ $e->title }}</b></td><td>{{ $e->for_name ?? '-' }}</td>
                     <td><span class="pill {{ $tone[$e->action] ?? 'idle' }}">{{ $lab[$e->action] ?? $e->action }}</span>
                         @if ($e->action === 'moved')<br><small class="hint">{{ \Carbon\Carbon::parse($e->from_date)->format('d/m/Y') }} &rarr; {{ \Carbon\Carbon::parse($e->to_date)->format('d/m/Y') }}</small>
                         @elseif ($e->action === 'added' && $e->to_date)<br><small class="hint">due {{ \Carbon\Carbon::parse($e->to_date)->format('d/m/Y') }}</small>@endif</td>

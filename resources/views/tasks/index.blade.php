@@ -14,7 +14,7 @@
         <label class="f"><span>Priority *</span><select name="priority" required>@foreach (\App\Support\TaskMeta::PRIORITIES as $o)<option @selected(old('priority', 'Normal') === $o)>{{ $o }}</option>@endforeach</select></label>
         <label class="f"><span>Due date *</span><input type="date" name="due_date" value="{{ old('due_date', $today) }}" required></label>
         @if ($manager)
-            <label class="f"><span>Assign to</span><select name="assigned_to"><option value="all" @selected(old('assigned_to') === 'all')>All (everybody on the team)</option>@foreach ($staff as $s)<option value="{{ $s->id }}" @selected((string) old('assigned_to', $me) === (string) $s->id)>{{ $s->name }}{{ $s->id === $me ? ' (me)' : '' }} - {{ $s->role === 'admin' ? 'Admin' : 'SubAdmin' }}</option>@endforeach</select></label>
+            <label class="f"><span>Assign to</span><select name="assigned_to"><option value="all" @selected(old('assigned_to', 'all') === 'all')>All (everybody on the team)</option>@foreach ($staff as $s)<option value="{{ $s->id }}" @selected((string) old('assigned_to', 'all') === (string) $s->id)>{{ $s->name }}{{ $s->id === $me ? ' (me)' : '' }} - {{ $s->role === 'admin' ? 'Admin' : 'SubAdmin' }}</option>@endforeach</select></label>
         @endif
         <label class="f" style="grid-column:span 2"><span>Task title (optional)</span><input name="title" value="{{ old('title') }}" maxlength="200" placeholder="Left empty, the purpose and customer are used"></label>
         <label class="f" style="grid-column:1/-1"><span>Notes *</span><textarea name="notes" rows="2" maxlength="1000" required placeholder="Write the details of the task">{{ old('notes') }}</textarea></label>
@@ -22,28 +22,10 @@
     </form>
 </div>
 @endif
-@if ($manager)
-<div class="cd"><h3>Who has what</h3>
-    <div class="tw"><table class="t">
-        <thead><tr><th>Person</th><th class="num">Open</th><th class="num">Overdue</th><th class="num">Due today</th><th class="num">Done</th></tr></thead>
-        <tbody>
-            @foreach ($team as $m)
-                <tr class="clk" data-href="{{ route('tasks.index', ['scope' => 'all', 'who' => $m->id]) }}">
-                    <td><b>{{ $m->name }}</b> <small class="hint">{{ $m->role === 'admin' ? 'Admin' : 'SubAdmin' }}{{ $m->id === $me ? ' (me)' : '' }}</small></td>
-                    <td class="num">{{ $m->n_open }}</td>
-                    <td class="num" @if ($m->n_late > 0) style="color:#B3261E;font-weight:700" @endif>{{ $m->n_late }}</td>
-                    <td class="num">{{ $m->n_today }}</td><td class="num">{{ $m->n_done }}</td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table></div>
-    <p class="hint">Click a person to see their tasks.</p>
-</div>
-@endif
 <div class="cd">
     @if ($team_on)
     <div class="tabsx">
-        <a href="{{ route('tasks.index') }}" aria-selected="{{ $scope === 'mine' ? 'true' : 'false' }}">Given to me</a>
+        <a href="{{ route('tasks.index', ['scope' => 'mine']) }}" aria-selected="{{ $scope === 'mine' ? 'true' : 'false' }}">Given to me</a>
         <a href="{{ route('tasks.index', ['scope' => 'given']) }}" aria-selected="{{ $scope === 'given' ? 'true' : 'false' }}">Given by me</a>
         @if ($manager)<a href="{{ route('tasks.index', ['scope' => 'all']) }}" aria-selected="{{ $scope === 'all' ? 'true' : 'false' }}">Everybody</a>@endif
     </div>
@@ -62,7 +44,7 @@
                 @php($days = (int) \Carbon\Carbon::parse($r->due_date)->diffInDays(\Carbon\Carbon::parse($today)))
                 @php($mineOrBoss = $manager || (int) $r->created_by === $me || (int) $r->user_id === $me)
                 <tr @if ($late) style="background:rgba(179,38,30,.07)" @endif>
-                    <td><b>{{ $r->title }}</b>@if ($r->purpose)<br><small class="hint">{{ $r->purpose }}</small>@endif @if ($r->notes)<br><small class="hint">{{ $r->notes }}</small>@endif @if ($r->moved > 0)<br><small class="hint">moved {{ $r->moved }} time{{ $r->moved === 1 ? '' : 's' }}</small>@endif</td>
+                    <td><small class="hint"><b>{{ \App\Support\TaskMeta::no($r->id) }}</b></small><br><b>{{ $r->title }}</b>@if ($r->purpose)<br><small class="hint">{{ $r->purpose }}</small>@endif @if ($r->notes)<br><small class="hint">{{ $r->notes }}</small>@endif @if ($r->status === 'done')<br><small class="hint" style="color:#1E7A3B"><b>Close remark:</b> {{ $r->close_note ?: '-' }}</small>@endif @if ($r->moved > 0)<br><small class="hint">moved {{ $r->moved }} time{{ $r->moved === 1 ? '' : 's' }}</small>@endif</td>
                     <td>{{ $r->customer ?: '-' }}</td><td><span class="pill {{ \App\Support\TaskMeta::priorityPill((string) $r->priority) }}">{{ $r->priority ?: 'Normal' }}</span></td>
                     @if ($team_on)<td>{{ (int) $r->assigned_all === 1 ? 'Everybody' : ((int) $r->assigned_all === 2 ? 'All admins' : ((int) $r->user_id === $me ? 'Me' : $r->assignee)) }}</td>
                     <td>{{ (int) $r->created_by === $me ? 'Me' : ($r->giver ?? '-') }}</td>@endif
@@ -93,4 +75,22 @@
     </table></div>
     @include('partials.pager')
 </div>
+@if ($manager)
+<div class="cd"><h3>Who has what</h3>
+    <div class="tw"><table class="t">
+        <thead><tr><th>Person</th><th class="num">Open</th><th class="num">Overdue</th><th class="num">Due today</th><th class="num">Done</th></tr></thead>
+        <tbody>
+            @foreach ($team as $m)
+                <tr class="clk" data-href="{{ route('tasks.index', ['scope' => 'all', 'who' => $m->id]) }}">
+                    <td><b>{{ $m->name }}</b> <small class="hint">{{ $m->role === 'admin' ? 'Admin' : 'SubAdmin' }}{{ $m->id === $me ? ' (me)' : '' }}</small></td>
+                    <td class="num">{{ $m->n_open }}</td>
+                    <td class="num" @if ($m->n_late > 0) style="color:#B3261E;font-weight:700" @endif>{{ $m->n_late }}</td>
+                    <td class="num">{{ $m->n_today }}</td><td class="num">{{ $m->n_done }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table></div>
+    <p class="hint">Click a person to see their tasks.</p>
+</div>
+@endif
 @endsection

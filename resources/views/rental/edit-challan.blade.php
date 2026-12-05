@@ -29,8 +29,19 @@
         <div class="f sugwrap" style="margin-top:14px"><span>Add items from stock (scan or type a barcode, or a name such as HP screen)</span>
             <input id="addq" data-camscan="Scan each item to add it to this challan" placeholder="{{ $prefix }}6000… or a name" autocomplete="off"><div id="sug"></div></div>
         <div class="tw" id="addbox" hidden style="margin-top:8px"><table class="t"><thead><tr><th>Barcode</th><th>Item</th><th>Rent / month</th><th></th></tr></thead><tbody id="addbody"></tbody></table></div>
+        @if ($qtyItems->count())
+        <div class="f" style="margin-top:14px"><span>Add items without a barcode (counted by quantity)</span>
+            <div class="rowx" style="align-items:flex-end;flex-wrap:wrap">
+                <select id="qitem" class="ctl" style="min-width:240px"><option value="">Select item</option>@foreach ($qtyItems as $qi)<option value="{{ $qi->id }}" data-rent="{{ $qi->rent_per_month }}" data-name="{{ $qi->name }}">{{ $qi->name }}{{ $qi->maintain_stock ? ' (' . (int) $qi->qty . ' in stock)' : '' }}</option>@endforeach</select>
+                <input id="qqty" class="ctl" type="number" min="1" step="1" value="1" style="width:90px" title="Quantity">
+                <input id="qrent" class="ctl" type="number" min="0" step="0.01" placeholder="Rent / month each" style="width:150px" title="Rent per month for one">
+                <button type="button" class="ab sm solid" id="qaddbtn">Add</button>
+            </div>
+        </div>
+        <div class="tw" id="qbox" hidden style="margin-top:8px"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th>Rent / month each</th><th></th></tr></thead><tbody id="qbody"></tbody></table></div>
+        @endif
         <div class="msg bad" id="clienterr" hidden></div>
-        <div class="msg info">Ticked items go back into stock. Added items go out on this challan today. A new rent applies to rental invoices made after this. Invoices already made are not changed. An item that has come back, was replaced, or is already billed on a rental invoice cannot be taken off.</div>
+        <div class="msg info">Ticked items go back into stock (an item without a barcode can be ticked off and added again with a new quantity, until some of it has come back or been billed). Added items go out on this challan today. A new rent applies to rental invoices made after this. Invoices already made are not changed. An item that has come back, was replaced, or is already billed on a rental invoice cannot be taken off.</div>
         <div class="rowx"><button class="ab solid">Save</button><a class="ab" href="{{ route('rental.show', $r->id) }}">Cancel</a></div>
     </div>
 </form>

@@ -146,20 +146,22 @@ class RentMath
     }
 
     /* The config after the part is changed to $val GB. The config is returned unchanged when it cannot be read. */
-    public static function partNew(string $cfg, string $part, int $val): string
+    public static function partNew(string $cfg, string $part, int $val, bool $add = false): string
     {
         [$s, $ri] = self::segs($cfg);
         if ($ri < 0) {
             return $cfg;
         }
         if ($part === 'RAM') {
-            $s[$ri] = $val . 'gb';
+            // $add: a second module in the same upgrade (8gb then 8gb) adds up to 16gb
+            $s[$ri] = ($add ? $val + (int) $s[$ri] : $val) . 'gb';
         } elseif ($part === 'Storage') {
             if (!isset($s[$ri + 1])) {
                 return $cfg;
             }
             $o = trim($s[$ri + 1]);
             // keep what follows the number (256SSD becomes 512SSD, 256gb becomes 512gb)
+            $val = $add && preg_match('/^\d+/', $o) ? $val + (int) $o : $val;
             $s[$ri + 1] = preg_match('/^\d+/', $o) ? preg_replace('/^\d+/', (string) $val, $o, 1) : (string) $val;
         }
         return implode('/', $s);
@@ -187,9 +189,11 @@ class RentMath
     {
         $cur = $cfg;
         $out = [];
+        $seen = [];
         foreach ($ups as $u) {
             $old = self::partOld($cur, $u['part']);
-            $new = $u['part'] === 'Processor' ? self::procNew($cur, (string) ($u['text'] ?? '')) : (($u['val'] ?? null) ? self::partNew($cur, $u['part'], (int) $u['val']) : $cur);
+            $new = $u['part'] === 'Processor' ? self::procNew($cur, (string) ($u['text'] ?? '')) : (($u['val'] ?? null) ? self::partNew($cur, $u['part'], (int) $u['val'], isset($seen[$u['part']])) : $cur);
+            $seen[$u['part']] = true;
             $out[] = ['part' => $u['part'], 'old' => $old, 'cfg_before' => $cur, 'cfg_after' => $new];
             $cur = $new;
         }

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Edit task')
 @section('content')
-<div class="pg"><h2>Edit task</h2><a class="ab" href="{{ route('tasks.index') }}">Back</a></div>
+<div class="pg"><h2>Edit task {{ \App\Support\TaskMeta::no($t->id) }}</h2><a class="ab" href="{{ route('tasks.index') }}">Back</a></div>
 @if ($errors->any())<div class="msg bad">{{ $errors->first() }}</div>@endif
 <div class="cd">
     <form method="post" action="{{ route('tasks.update', $t->id) }}" class="fg" autocomplete="off">@csrf @method('PUT')

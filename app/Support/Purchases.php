@@ -248,6 +248,37 @@ class Purchases
                 $codes = DB::table('devices')->where('purchase_line_id', $l->id)->orderBy('code')->lockForUpdate()->pluck('code')->map(fn ($c) => (int) $c)->all();
                 $names = DB::table('items')->whereIn('id', [$itemId, $l->item_id])->pluck('name', 'id');
 
+                // 0. A count-only line made "with barcode" (also when its item is changed to a barcoded one): the old count comes off stock and one barcode is made per piece.
+                if (!$l->barcoded && !empty($new['bc'])) {
+                    $tags = $new['tags'] ?? [];
+                    if (count($tags) !== $qty) {
+                        throw new \RuntimeException('"' . ($names[$itemId] ?? '') . '": to make it a barcoded item enter ' . $qty . ' brand tag' . ($qty === 1 ? '' : 's') . ' in "New brand tags", one for each piece, separated by commas. You entered ' . count($tags) . '.');
+                    }
+                    self::bumpQty((int) $l->item_id, -(int) $l->qty, 'the line "' . ($names[$l->item_id] ?? '') . '" became a barcoded line');
+                    $cfg = $new['config'] !== '' ? $new['config'] : (string) ($names[$itemId] ?? '');
+                    $newCodes = Barcodes::allocate($qty);
+                    $now = now();
+                    $dev = [];
+                    $his = [];
+                    $cfl = [];
+                    for ($i = 0; $i < $qty; $i++) {
+                        $dev[] = ['code' => $newCodes[$i], 'item_id' => $itemId, 'config' => $cfg, 'brand_tag' => $tags[$i], 'status' => 'in_stock', 'store_id' => $d['store_id'], 'purchase_id' => $id, 'purchase_line_id' => $l->id, 'created_at' => $now];
+                        $his[] = ['code' => $newCodes[$i], 'at' => $now, 'text' => 'Purchased from ' . $supplier . ' (purchase no ' . $id . ', barcode made when the purchase was edited)', 'user_id' => $userId];
+                        $cfl[] = ['code' => $newCodes[$i], 'event' => 'start', 'new' => $cfg, 'note' => 'Purchased from ' . $supplier . ' (purchase no ' . $id . ')', 'user_id' => $userId, 'at' => $now];
+                    }
+                    foreach (array_chunk($dev, 500) as $c) {
+                        DB::table('devices')->insert($c);
+                    }
+                    foreach (array_chunk($his, 500) as $c) {
+                        DB::table('device_history')->insert($c);
+                    }
+                    ConfigLog::addMany($cfl);
+                    $hsn = ($new['hsn'] ?? '') !== '' ? $new['hsn'] : (string) ($l->hsn ?? '');
+                    DB::table('purchase_lines')->where('id', $l->id)->update(['item_id' => $itemId, 'qty' => $qty, 'config' => $cfg, 'rate' => $new['rate'], 'hsn' => $hsn !== '' ? $hsn : null, 'barcoded' => 1, 'brand_tags' => null]);
+                    $changes[] = 'line ' . $l->id . ' now with barcode: ' . $qty . ' barcode' . ($qty === 1 ? '' : 's') . ' made';
+                    continue;
+                }
+
                 // 1. A different item.
                 if ($itemId !== (int) $l->item_id) {
                     $newItem = DB::table('items')->where('id', $itemId)->first(['id', 'name', 'tracked']);

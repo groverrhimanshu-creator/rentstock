@@ -183,7 +183,15 @@ class Rentals
     public static function lineRemoveBlocker(object $r, object $l): ?string
     {
         if ($l->code === null) {
-            return 'Items without a barcode come back through the Return screen.';
+            // an item without a barcode can be taken off (and added again) while nothing of it has come back or been billed
+            $nm = (string) DB::table('items')->where('id', $l->item_id)->value('name');
+            if ((int) $l->qty_back > 0) {
+                return $nm . ' has already come back (partly or fully), so it cannot be taken off. Use the Return screen.';
+            }
+            if (DB::table('rental_lines')->where('src_line_id', $l->id)->exists()) {
+                return $nm . ' is already billed on an invoice. Delete that invoice first.';
+            }
+            return null;
         }
         $bc = Barcodes::text((int) $l->code);
         if ($l->returned_at !== null || $l->open_replacement_id !== null || $l->close_replacement_id !== null) {
@@ -222,14 +230,18 @@ class Rentals
                 $lines = DB::table('rental_lines')->where('rental_id', $id)->whereIn('id', $remove)->lockForUpdate()->get();
                 DB::table('devices')->whereIn('code', $lines->pluck('code')->all())->lockForUpdate()->pluck('code');
                 foreach ($lines as $l) {
-                    if ($l->code === null) {
-                        throw new RuntimeException('Items without a barcode cannot be taken off a challan here. Return them on the Return screen.');
-                    }
                     if ($m = self::lineRemoveBlocker($r, $l)) {
                         throw new RuntimeException($m);
                     }
                 }
                 foreach ($lines as $l) {
+                    if ($l->code === null) {
+                        self::giveQty((int) $l->item_id, (int) $l->qty);
+                        DB::table('rental_lines')->where('id', $l->id)->delete();
+                        unset($d['rents'][$l->id]);
+                        $changes[] = 'removed ' . (string) DB::table('items')->where('id', $l->item_id)->value('name') . ' x' . $l->qty . ' (no barcode)';
+                        continue;
+                    }
                     DB::table('rental_lines')->where('id', $l->id)->delete();
                     DB::table('devices')->where('code', $l->code)->update(['status' => 'in_stock', 'customer_id' => null, 'rented_at' => null, 'return_by' => null, 'rent_no' => null]);
                     self::addHistory([['code' => $l->code, 'at' => $now, 'text' => 'Taken off challan ' . $r->no . ' (edited), back in stock', 'user_id' => $userId]]);
@@ -262,6 +274,23 @@ class Rentals
                     DB::table('devices')->where('code', $a['code'])->update(['status' => 'rented', 'customer_id' => $r->customer_id, 'rented_at' => $now, 'return_by' => $d['return_by'] ?: null, 'rent_no' => $r->no]);
                     self::addHistory([['code' => $a['code'], 'at' => $now, 'text' => 'Rented to ' . $customer . ' · challan ' . $r->no . ' (added when the challan was edited)', 'user_id' => $userId]]);
                     $changes[] = 'added ' . Barcodes::text((int) $a['code']);
+                }
+            }
+            // Items without a barcode put on the challan (they leave the quantity stock now).
+            $qadd = $d['qadd'] ?? [];
+            if ($qadd) {
+                $qitems = DB::table('items')->whereIn('id', array_column($qadd, 'item_id'))->where('tracked', 0)->get(['id', 'name', 'gst_percent'])->keyBy('id');
+                foreach ($qadd as $q) {
+                    $it = $qitems[$q['item_id']] ?? null;
+                    if (!$it) {
+                        throw new RuntimeException('One of the items without a barcode was not found.');
+                    }
+                    self::takeQty((int) $q['item_id'], (int) $q['qty']);
+                    DB::table('rental_lines')->insert([
+                        'rental_id' => $id, 'code' => null, 'item_id' => $q['item_id'], 'qty' => (int) $q['qty'], 'rent' => $q['rent'],
+                        'gst_percent' => $it->gst_percent, 'hsn' => config('rentstock.rent_sac', '997315'), 'from_at' => $now,
+                    ]);
+                    $changes[] = 'added ' . $it->name . ' x' . $q['qty'] . ' (no barcode)';
                 }
             }
             if (!DB::table('rental_lines')->where('rental_id', $id)->exists()) {

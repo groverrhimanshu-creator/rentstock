@@ -99,6 +99,7 @@
                             @else<td class="num">{{ $v }}</td>@endif
                         @elseif ($kind === 'm')<td class="num">{{ Tax::money($v) }}</td>
                         @elseif ($kind === 'd')<td>{{ Docs::d($v) }}</td>
+                        @elseif ($tab === 4 && $id && $data['cols'][$i][0] === 'Invoice no' && \App\Support\Perm::has('purchase.view'))<td><a href="{{ route('purchase.show', $id) }}" title="Open this purchase"><b>{{ $v !== '' && $v !== null ? $v : 'Open' }}</b></a></td>
                         @else<td @class(['bc' => $i === 0 && $data['cols'][0][0] === 'Barcode'])>{{ $v }}</td>@endif
                     @endforeach</tr>
                 @empty

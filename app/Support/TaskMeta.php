@@ -29,6 +29,12 @@ class TaskMeta
         return in_array($user->role, ['admin', 'subadmin'], true) && ($all === 1 || ($all === 2 && $user->role === 'admin'));
     }
 
+    /* The task number shown everywhere: T-0007 */
+    public static function no($id): string
+    {
+        return 'T-' . str_pad((string) (int) $id, 4, '0', STR_PAD_LEFT);
+    }
+
     public static function priorityPill(string $p): string
     {
         return ['Urgent' => 'bad', 'High' => 'warn', 'Normal' => 'info', 'Low' => 'info'][$p] ?? 'info';

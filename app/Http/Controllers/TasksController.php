@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Features;
 use App\Support\Perm;
 use App\Support\TaskMeta;
 use Illuminate\Http\Request;
@@ -90,7 +91,7 @@ class TasksController extends Controller
         $today = now()->toDateString();
         $me = $request->user()->id;
         $manager = Perm::has('tasks.manage');
-        $scope = in_array($request->query('scope'), ['mine', 'given', 'all'], true) ? $request->query('scope') : 'mine';
+        $scope = in_array($request->query('scope'), ['mine', 'given', 'all'], true) ? $request->query('scope') : ($manager && Features::taskAssign() ? 'all' : 'mine');
         if ($scope === 'all' && !$manager) {
             $scope = 'mine';
         }
@@ -109,7 +110,8 @@ class TasksController extends Controller
             return $q;
         };
         $q = $base()->leftJoin('users as u', 'u.id', '=', 'k.user_id')->leftJoin('users as g', 'g.id', '=', 'k.created_by')->leftJoin('customers as cu', 'cu.id', '=', 'k.customer_id')
-            ->select('k.*', 'u.name as assignee', 'g.name as giver', 'cu.name as customer');
+            ->select('k.*', 'u.name as assignee', 'g.name as giver', 'cu.name as customer')
+            ->selectRaw("(select e.note from task_events e where e.task_id = k.id and e.action = 'done' order by e.id desc limit 1) as close_note");
         if ($f === 'done') {
             $q->where('k.status', 'done')->orderByDesc('k.done_at');
         } else {
@@ -147,7 +149,8 @@ class TasksController extends Controller
         $me = $request->user()->id;
         $f = $request->query('f');
         $q = DB::table('tasks as k')->leftJoin('users as u', 'u.id', '=', 'k.user_id')->leftJoin('users as g', 'g.id', '=', 'k.created_by')
-            ->leftJoin('customers as cu', 'cu.id', '=', 'k.customer_id')->select('k.*', 'u.name as assignee', 'g.name as giver', 'cu.name as customer')->orderBy('k.status')->orderBy('k.due_date');
+            ->leftJoin('customers as cu', 'cu.id', '=', 'k.customer_id')->select('k.*', 'u.name as assignee', 'g.name as giver', 'cu.name as customer')
+            ->selectRaw("(select e.note from task_events e where e.task_id = k.id and e.action = 'done' order by e.id desc limit 1) as close_note")->orderBy('k.status')->orderBy('k.due_date');
         if (!Perm::has('tasks.manage')) {
             $q->where(fn ($w) => $w->where('k.user_id', $me)->orWhere('k.created_by', $me));
         }
@@ -158,10 +161,10 @@ class TasksController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $h = fopen('php://output', 'w');
             fwrite($h, "\xEF\xBB\xBF");
-            fputcsv($h, ['Task', 'Customer', 'Purpose', 'Priority', 'For', 'Given by', 'Due date', 'Status', 'Done on', 'Times rescheduled', 'Notes'], ',', '"', '');
+            fputcsv($h, ['Task no', 'Task', 'Customer', 'Purpose', 'Priority', 'For', 'Given by', 'Due date', 'Status', 'Done on', 'Times rescheduled', 'Notes', 'Close remark'], ',', '"', '');
             foreach ($rows as $r) {
-                fputcsv($h, [$r->title, $r->customer, $r->purpose, $r->priority, $r->assigned_all == 1 ? 'Everybody' : ($r->assigned_all == 2 ? 'All admins' : $r->assignee), $r->giver, date('d/m/Y', strtotime($r->due_date)), $r->status === 'done' ? 'Done' : ($r->due_date < now()->toDateString() ? 'Overdue' : 'Open'),
-                    $r->done_at ? date('d/m/Y', strtotime($r->done_at)) : '', $r->moved, $r->notes], ',', '"', '');
+                fputcsv($h, [TaskMeta::no($r->id), $r->title, $r->customer, $r->purpose, $r->priority, $r->assigned_all == 1 ? 'Everybody' : ($r->assigned_all == 2 ? 'All admins' : $r->assignee), $r->giver, date('d/m/Y', strtotime($r->due_date)), $r->status === 'done' ? 'Done' : ($r->due_date < now()->toDateString() ? 'Overdue' : 'Open'),
+                    $r->done_at ? date('d/m/Y', strtotime($r->done_at)) : '', $r->moved, $r->notes, $r->close_note], ',', '"', '');
             }
             fclose($h);
         }, 'tasks-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

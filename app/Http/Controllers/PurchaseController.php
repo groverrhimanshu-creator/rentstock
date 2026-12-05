@@ -477,7 +477,7 @@ class PurchaseController extends Controller
                 }
             }
             $lines[(int) $lid] = ['config' => mb_substr(trim((string) ($l['config'] ?? '')), 0, 150), 'rate' => round((float) $rate, 2),
-                'hsn' => $hsn, 'item_id' => $itemId, 'qty' => $qty === '' ? 0 : (int) $qty, 'tags' => $tags];
+                'hsn' => $hsn, 'item_id' => $itemId, 'qty' => $qty === '' ? 0 : (int) $qty, 'tags' => $tags, 'bc' => ($l['bc'] ?? '') === 'yes'];
         }
         $add = $this->parseNewLines((array) $request->input('add', []));
         if (is_string($add)) {

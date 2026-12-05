@@ -9,20 +9,21 @@
     function segs(cfg) { var s = String(cfg || '').split('/'), ri = -1; for (var i = 0; i < s.length; i++) { if (/^\s*\d+\s*gb\s*$/i.test(s[i])) { ri = i; break; } } return { s: s, ri: ri }; }
     function partOld(cfg, p) { var g = segs(cfg); if (p === 'RAM') { return g.ri >= 0 ? g.s[g.ri].trim() : ''; } if (p === 'Storage') { return g.ri >= 0 && g.s[g.ri + 1] != null ? g.s[g.ri + 1].trim() : ''; } if (p === 'Processor') { return g.ri > 0 ? g.s.slice(0, g.ri).join('/').trim() : String(g.s[0] || '').trim(); } return ''; }
     function procNew(cfg, t) { var g = segs(cfg); t = String(t || '').replace(/^[\s\/]+|[\s\/]+$/g, ''); if (!t) { return cfg; } if (!String(cfg || '').trim()) { return t; } if (g.ri < 1) { return t + (g.s.length > 1 ? '/' + g.s.slice(1).join('/') : ''); } return t + '/' + g.s.slice(g.ri).join('/'); }
-    function partNew(cfg, p, v) {
+    function partNew(cfg, p, v, add) {
         var g = segs(cfg); if (g.ri < 0) { return cfg; }
-        if (p === 'RAM') { g.s[g.ri] = v + 'gb'; }
-        else if (p === 'Storage') { if (g.s[g.ri + 1] == null) { return cfg; } var o = g.s[g.ri + 1].trim(); g.s[g.ri + 1] = /^\d+/.test(o) ? o.replace(/^\d+/, String(v)) : String(v); }
+        if (p === 'RAM') { g.s[g.ri] = (add ? v + parseInt(g.s[g.ri], 10) : v) + 'gb'; }
+        else if (p === 'Storage') { if (g.s[g.ri + 1] == null) { return cfg; } var o = g.s[g.ri + 1].trim(); if (add && /^\d+/.test(o)) { v = v + parseInt(o, 10); } g.s[g.ri + 1] = /^\d+/.test(o) ? o.replace(/^\d+/, String(v)) : String(v); }
         return g.s.join('/');
     }
     function item(part, id) { return (parts[part] || []).filter(function (x) { return String(x.id) === String(id); })[0]; }
     function label(p) { return C.types.filter(function (t) { return t.key === p; })[0].label; }
 
     function paint() {
-        var cur = dev.config, rows = '', after = dev.config;
+        var cur = dev.config, rows = '', after = dev.config, seen = {};
         ups.forEach(function (u, i) {
             var old = partOld(cur, u.part), it = item(u.part, u.id), nxt = cur;
-            if (u.part === 'Processor') { nxt = procNew(cur, u.text); } else if (it && it.val) { nxt = partNew(cur, u.part, it.val); }
+            if (u.part === 'Processor') { nxt = procNew(cur, u.text); } else if (it && it.val) { nxt = partNew(cur, u.part, it.val, !!seen[u.part]); }
+            seen[u.part] = true;
             var typeSel = '<select data-i="' + i + '" data-f="part">' + C.types.map(function (t) { return '<option value="' + t.key + '"' + (u.part === t.key ? ' selected' : '') + '>' + esc(t.label) + '</option>'; }).join('') + '</select>';
             var hidden = '<input type="hidden" name="ups[' + i + '][part]" value="' + u.part + '">';
             var del = '<td>' + (ups.length > 1 ? '<button type="button" class="ab sm danger" data-del="' + i + '">Remove</button>' : '') + '</td>';

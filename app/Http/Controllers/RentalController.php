@@ -239,7 +239,11 @@ class RentalController extends Controller
                 $why[$l->id] = Rentals::lineRemoveBlocker($r, $l);
             }
         }
+        $qtyItems = $r->kind === 'challan' ? DB::table('items as i')->leftJoin('item_qty as q', 'q.item_id', '=', 'i.id')->where('i.tracked', 0)
+            ->where(fn ($w) => $w->where('i.maintain_stock', 0)->orWhere('q.qty', '>', 0))
+            ->orderBy('i.name')->get(['i.id', 'i.name', 'i.rent_per_month', 'i.maintain_stock', DB::raw('q.qty as qty')]) : collect();
         return view($r->kind === 'invoice' ? 'rental.edit-invoice' : 'rental.edit-challan', [
+            'qtyItems' => $qtyItems,
             'why' => $why, 'stockUrl' => route('sale.stock'), 'prefix' => \App\Support\Barcodes::prefix(),
             'r' => $r, 'lines' => $lines, 'customer' => (string) DB::table('customers')->where('id', $r->customer_id)->value('name'),
         ]);
@@ -290,8 +294,27 @@ class RentalController extends Controller
                     }
                     $add[] = ['code' => $code, 'rent' => round((float) $rent, 2)];
                 }
+                $qadd = [];
+                foreach ((array) $request->input('qadd', []) as $q) {
+                    $item = (int) ($q['item_id'] ?? 0);
+                    if (!$item) {
+                        continue;
+                    }
+                    $qty = (string) ($q['qty'] ?? '');
+                    $rent = (string) ($q['rent'] ?? '');
+                    if (!ctype_digit($qty) || (int) $qty < 1 || (int) $qty > 100000) {
+                        return $fail('Enter a whole quantity (1 or more) for every item without a barcode.');
+                    }
+                    if ($rent === '' || !is_numeric($rent) || (float) $rent < 0) {
+                        return $fail('Every added item needs a rent per month (zero or more).');
+                    }
+                    if (isset($qadd[$item])) {
+                        return $fail('The same item without a barcode is added twice. Add it once with the full quantity.');
+                    }
+                    $qadd[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2)];
+                }
                 $remove = array_map('intval', (array) $request->input('remove', []));
-                Rentals::updateChallan($id, $common + ['return_by' => $returnBy, 'rents' => $rents, 'remove' => $remove, 'add' => $add], $request->user()->id);
+                Rentals::updateChallan($id, $common + ['return_by' => $returnBy, 'rents' => $rents, 'remove' => $remove, 'add' => $add, 'qadd' => array_values($qadd)], $request->user()->id);
                 $msg = 'Challan updated';
             }
         } catch (RuntimeException $e) {

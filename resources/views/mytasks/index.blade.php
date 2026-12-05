@@ -17,7 +17,7 @@
     @forelse ($rows as $r)
         @php($late = $r->status === 'open' && $r->due_date < $today)
         <div class="tkr {{ $late ? 'late' : '' }}" data-tka>
-            <div class="tkt"><b>{{ $r->purpose ?: $r->title }}</b><small>Needed by {{ \Carbon\Carbon::parse($r->due_date)->format('d/m/Y') }} · {{ $r->notes }}</small></div>
+            <div class="tkt"><b>{{ \App\Support\TaskMeta::no($r->id) }} · {{ $r->purpose ?: $r->title }}</b><small>@if ($r->status === 'done')Close remark: {{ $r->close_note ?: '-' }} · @endif Needed by {{ \Carbon\Carbon::parse($r->due_date)->format('d/m/Y') }} · {{ $r->notes }}</small></div>
             <span class="pill {{ \App\Support\TaskMeta::priorityPill((string) $r->priority) }}">{{ $r->priority }}</span>
             @if ($r->status === 'done')<span class="pill ok">Done {{ \Carbon\Carbon::parse($r->done_at)->format('d/m/Y') }}</span>
             @else

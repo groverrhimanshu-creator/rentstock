@@ -40,4 +40,20 @@
         });
         if (bad) { e.preventDefault(); var b = document.getElementById('clienterr'); b.textContent = bad; b.hidden = false; }
     });
+    /* a count-only line whose item is changed to a barcoded item becomes "with barcode" (brand tags are then needed, one per piece) */
+    document.querySelectorAll('tr[data-line]').forEach(function (tr) {
+        var sel = tr.querySelector('[data-f=bcsel]');
+        if (!sel) { return; }
+        tr.querySelector('select[name$="[item_id]"]').addEventListener('change', function (e) { var it = item(e.target.value); sel.value = it && it.tracked ? 'yes' : ''; });
+    });
+    document.querySelector('form[action*="/purchase/"]').addEventListener('submit', function (e) {
+        var bad = '';
+        document.querySelectorAll('tr[data-line]').forEach(function (tr) {
+            var sel = tr.querySelector('[data-f=bcsel]');
+            if (bad || !sel || sel.value !== 'yes') { return; }
+            var q = Math.floor(Number(tr.querySelector('input[name$="[qty]"]').value) || 0), n = tr.querySelector('input[name$="[tags]"]').value.split(/[,;\n]+/).filter(function (x) { return x.trim() !== ''; }).length;
+            if (n !== q) { bad = 'To make a line "with barcode" enter ' + q + ' brand tag' + (q === 1 ? '' : 's') + ' in the Brand tags box, one for each piece. You entered ' + n + '.'; }
+        });
+        if (bad) { e.preventDefault(); e.stopImmediatePropagation(); var b = document.getElementById('clienterr'); b.textContent = bad; b.hidden = false; }
+    });
 })();
