@@ -173,14 +173,24 @@ class TasksController extends Controller
         $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
         $prefix = \App\Support\Barcodes::prefix();
         $out = [];
-        $code = \App\Support\Barcodes::parse($q);
+        // "KPI", "KPI6000" or "6000": the prefix is dropped and the rest matches the start of a barcode number
+        $digits = preg_replace('/\s+/', '', strtoupper($q));
+        $pre = strtoupper($prefix);
+        if ($pre !== '' && strncmp($digits, $pre, strlen($pre)) === 0) {
+            $digits = substr($digits, strlen($pre));
+        }
+        $onlyPrefix = $pre !== '' && strtoupper(preg_replace('/\s+/', '', $q)) === $pre;
         $pieces = DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')
-            ->where(function ($w) use ($like, $code) {
-                $w->where('d.brand_tag', 'like', $like)->orWhere('i.name', 'like', $like)->orWhere('d.config', 'like', $like);
-                if ($code) {
-                    $w->orWhere('d.code', $code);
+            ->where(function ($w) use ($like, $digits, $onlyPrefix) {
+                if ($onlyPrefix) {
+                    $w->whereRaw('1 = 1');
+                    return;
                 }
-            })->orderBy('d.code')->limit(12)->get(['d.code', 'd.brand_tag', 'd.config', 'i.name']);
+                $w->where('d.brand_tag', 'like', $like)->orWhere('i.name', 'like', $like)->orWhere('d.config', 'like', $like);
+                if ($digits !== '' && ctype_digit($digits)) {
+                    $w->orWhereRaw('cast(d.code as char) like ?', [$digits . '%']);
+                }
+            })->orderByDesc('d.code')->limit(12)->get(['d.code', 'd.brand_tag', 'd.config', 'i.name']);
         foreach ($pieces as $p) {
             $out[] = ['v' => $prefix . $p->code . ' · ' . $p->name . ($p->brand_tag ? ' · ' . $p->brand_tag : ''), 't' => $prefix . $p->code . ' · ' . $p->name, 's' => trim(($p->brand_tag ? 'Serial ' . $p->brand_tag . ' · ' : '') . $p->config)];
         }

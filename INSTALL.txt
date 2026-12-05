@@ -699,3 +699,4 @@ STEP 41zk - Purchase edit barcodes, sale serials, task sorting / internal tasks,
 
 STEP 41zl - Task "Item" box suggestions
   * Internal task: typing in "Item (name, barcode or serial)" now shows suggestions (barcode, serial / brand tag, item name, config); pick one with the mouse or arrow keys + Enter. New route /tasks/items. No migration.
+  * (41zl, update) Typing only the prefix (e.g. KPI) lists the newest pieces in stock; KPI6000 or 6000 matches barcodes starting with those digits. When nothing matches, the box says so.

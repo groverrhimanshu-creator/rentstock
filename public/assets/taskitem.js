@@ -2,11 +2,11 @@
 (function () {
     var box = document.querySelector('input[name=item_ref]');
     if (!box) { return; }
-    var url = box.getAttribute('data-url'), pop = null, list = [], hi = -1, timer = null;
+    var loaded = false, url = box.getAttribute('data-url'), pop = null, list = [], hi = -1, timer = null;
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function close() { if (pop) { pop.remove(); pop = null; } hi = -1; }
     function draw() {
-        if (!list.length) { close(); return; }
+        if (!list.length) { if (!pop) { pop = document.createElement('div'); pop.style.cssText = 'position:fixed;z-index:9999;background:var(--a-card,#fff);border:1px solid var(--a-line,#ccd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:13px;padding:8px 10px;opacity:.8'; document.body.appendChild(pop); } var r0 = box.getBoundingClientRect(); pop.style.left = r0.left + 'px'; pop.style.top = (r0.bottom + 2) + 'px'; pop.innerHTML = 'No item, barcode or serial matches. You can still type your own text.'; return; }
         if (!pop) {
             pop = document.createElement('div');
             pop.style.cssText = 'position:fixed;z-index:9999;background:var(--a-card,#fff);border:1px solid var(--a-line,#ccd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:260px;overflow:auto;font-size:13px';
@@ -24,8 +24,9 @@
     function load() {
         var q = box.value.trim();
         if (!q) { list = []; close(); return; }
+        loaded = true;
         fetch(url + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
-            .then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { if (box.value.trim() === q) { list = d || []; hi = list.length ? 0 : -1; draw(); } }).catch(function () {});
+            .then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { if (box.value.trim() === q) { list = d || []; hi = list.length ? 0 : -1; draw(); }  }).catch(function () {});
     }
     box.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(load, 200); });
     box.addEventListener('focus', function () { if (box.value.trim()) { load(); } });
