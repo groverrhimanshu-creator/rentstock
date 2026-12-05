@@ -279,12 +279,33 @@ function findSerial(map, text, skip) {
         if (e.key === 'Enter' && box.tagName === 'INPUT' && box.type === 'text' && box.parentNode === $('qitem').parentNode && addSerial(box.value)) { e.preventDefault(); e.stopImmediatePropagation(); box.value = ''; $('qitem').value = ''; }
     }, true);
     /* serial numbers of the chosen no-barcode item that are still in stock, less those already on this invoice */
+
+    /* "Add by serial number": a search field with a drop-down of the serial numbers in stock; Enter adds the piece. Needed when there are many pieces, so no box has to be ticked. */
+    (function () {
+        var inp = document.getElementById('qserin'), dl = document.getElementById('qserdl'), wrap = document.getElementById('qserwrap');
+        if (!inp) { return; }
+        function has() { var p = C.serials || {}; return Object.keys(p).some(function (k) { return (p[k] || []).length; }); }
+        wrap.hidden = !has();
+        function fill() {
+            var q = inp.value.trim().toUpperCase(), used = (function () { var u = {}; lines.forEach(function (l) { (l.serials || []).forEach(function (t) { u[l.item_id + '|' + t] = 1; }); }); return u; })(), out = [], p = C.serials || {};
+            Object.keys(p).forEach(function (id) { (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { return (C.items[id] || {}).name || ''; }(id)) + '</option>'); } }); });
+            dl.innerHTML = out.join('');
+        }
+        inp.addEventListener('input', fill); inp.addEventListener('focus', fill);
+        inp.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') { return; }
+            e.preventDefault();
+            var v = inp.value.trim();
+            if (!v) { return; }
+            if (addSerial(v)) { inp.value = ''; fill(); } else { err('This serial number is not in stock (or is already added).'); }
+        });
+    })();
     function showSerials() {
         var id = $('qitem').value, list = (C.serials || {})[id] || [], used = {}, box = $('qserbox'), out = $('qserlist');
         lines.forEach(function (l) { (l.serials || []).forEach(function (t) { if (String(l.item_id) === id) { used[t] = 1; } }); });
         list = list.filter(function (t) { return !used[t]; });
         out.innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
-        box.hidden = !list.length;
+        box.hidden = !list.length || list.length > 5;   // many pieces: use the serial search field instead of ticking
     }
     $('qitem').addEventListener('change', showSerials);
     /* choosing an item in the search box adds it (quantity 1, or the quantity typed) at once; items that have serial numbers wait so the pieces can be ticked */

@@ -38,6 +38,7 @@
                 <button type="button" class="ab sm solid" id="qaddbtn">Add</button>
             </div>
         </div>
+<div class="f" id="qserwrap" hidden style="margin-top:10px"><span>Add by serial number</span><input id="qserin" list="qserdl" class="ctl" style="width:100%" placeholder="Scan or type a serial number, then Enter" autocomplete="off"><datalist id="qserdl"></datalist></div>
 <div id="qserbox" hidden style="margin-top:8px"><small class="hint">Serial numbers in stock for this item. Tick the pieces you are giving (optional, not more than the quantity).</small>
             <div id="qserlist" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;max-height:120px;overflow:auto"></div></div>
         <div class="tw" id="qbox" hidden style="margin-top:8px"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th>Rent / month each</th><th></th></tr></thead><tbody id="qbody"></tbody></table></div>

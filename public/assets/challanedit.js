@@ -84,12 +84,34 @@
             var box = e.target;
             if (e.key === 'Enter' && box.tagName === 'INPUT' && box.type === 'text' && box.parentNode === $('qitem').parentNode && addSerial(box.value)) { e.preventDefault(); e.stopImmediatePropagation(); box.value = ''; $('qitem').value = ''; }
         }, true);
+
+        /* "Add by serial number": a search field with a drop-down of the serial numbers in stock; Enter adds the piece. Needed when there are many pieces, so no box has to be ticked. */
+        (function () {
+            var inp = document.getElementById('qserin'), dl = document.getElementById('qserdl'), wrap = document.getElementById('qserwrap');
+            if (!inp) { return; }
+            function has() { var p = C.serials || {}; return Object.keys(p).some(function (k) { return (p[k] || []).length; }); }
+            wrap.hidden = !has();
+            function fill() {
+                var q = inp.value.trim().toUpperCase(), used = (function () { var u = {}; qadded.forEach(function (a) { (a.serials || []).forEach(function (t) { u[a.id + '|' + t] = 1; }); }); return u; })(), out = [], p = C.serials || {};
+                Object.keys(p).forEach(function (id) { (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { var o = $('qitem').querySelector('option[value="' + id + '"]'); return o ? o.getAttribute('data-name') : ''; }(id)) + '</option>'); } }); });
+                dl.innerHTML = out.join('');
+            }
+            inp.addEventListener('input', fill); inp.addEventListener('focus', fill);
+            inp.addEventListener('keydown', function (e) {
+                if (e.key !== 'Enter') { return; }
+                e.preventDefault();
+                var v = inp.value.trim();
+                if (!v) { return; }
+                if (addSerial(v)) { inp.value = ''; fill(); } else { err('This serial number is not in stock (or is already added).'); }
+            });
+        })();
+
         function showSer() {
             var id = $('qitem').value, list = (C.serials || {})[id] || [], used = {};
             qadded.forEach(function (a) { (a.serials || []).forEach(function (t) { if (String(a.id) === id) { used[t] = 1; } }); });
             list = list.filter(function (t) { return !used[t]; });
             $('qserlist').innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
-            $('qserbox').hidden = !list.length;
+            $('qserbox').hidden = !list.length || list.length > 5;
         }
         $('qitem').addEventListener('change', function () { var o = this.options[this.selectedIndex]; $('qrent').value = o && o.value ? (o.getAttribute('data-rent') || '') : ''; showSer(); });
         $('qitem').addEventListener('itempicked', function () {

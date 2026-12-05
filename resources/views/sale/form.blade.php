@@ -43,7 +43,8 @@
                 <select id="qitem" style="flex:2;max-width:380px"><option value="">Select</option>@foreach ($qtyItems as $i)<option value="{{ $i->id }}" data-left="{{ $i->qty }}" @if ($i->qty === null)data-unl="1"@endif>{{ $i->name }}@if ($i->qty !== null) · {{ $i->qty }} left @else · not counted in stock @endif</option>@endforeach</select>
                 <input class="cell" type="number" min="1" id="qqty" value="1" style="width:70px"><button type="button" class="ab" id="qadd">Add</button>
             </div>
-            <div id="qserbox" hidden style="margin-top:8px"><small class="hint">Serial numbers in stock for this item. Tick the pieces you are selling (optional, not more than the quantity).</small>
+            <div class="f" id="qserwrap" hidden style="margin-top:10px"><span>Add by serial number</span><input id="qserin" list="qserdl" class="ctl" style="width:100%" placeholder="Scan or type a serial number, then Enter" autocomplete="off"><datalist id="qserdl"></datalist></div>
+<div id="qserbox" hidden style="margin-top:8px"><small class="hint">Serial numbers in stock for this item. Tick the pieces you are selling (optional, not more than the quantity). With many pieces use the serial number field above.</small>
                 <div id="qserlist" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;max-height:120px;overflow:auto"></div></div>
         </div>
     </div>

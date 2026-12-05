@@ -38,6 +38,7 @@
             <label class="f"><span>Rent / month (each)</span><input type="number" id="q-rent" min="0" step="0.01" value="0"></label>
             <div style="align-self:end"><button type="button" class="ab solid" id="q-add">Add</button></div>
         </div>
+<div class="f" id="qserwrap" hidden style="margin-top:10px"><span>Add by serial number</span><input id="qserin" list="qserdl" class="ctl" style="width:100%" placeholder="Scan or type a serial number, then Enter" autocomplete="off"><datalist id="qserdl"></datalist></div>
 <div id="q-serbox" hidden style="margin-top:8px"><small class="hint">Serial numbers in stock for this item. Tick the pieces you are giving (optional, not more than the quantity).</small>
             <div id="q-serlist" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;max-height:120px;overflow:auto"></div></div>
         <div class="tw" id="q-table" hidden style="margin-top:8px"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th>Rent / month (each)</th><th></th></tr></thead><tbody id="q-body"></tbody></table></div>
@@ -82,7 +83,7 @@
         rows.forEach(function (r) { (r.serials || []).forEach(function (t) { if (String(r.id) === ids) { used[t] = 1; } }); });
         list = list.filter(function (t) { return !used[t]; });
         $('q-serlist').innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
-        $('q-serbox').hidden = !list.length;
+        $('q-serbox').hidden = !list.length || list.length > 5;
     }
     var sel = $('q-item');
     function findSerial(map, text, skip) {
@@ -113,6 +114,27 @@
         var box = e.target;
         if (e.key === 'Enter' && box.tagName === 'INPUT' && box.type === 'text' && box.parentNode === sel.parentNode && addSerial(box.value)) { e.preventDefault(); e.stopImmediatePropagation(); box.value = ''; sel.value = ''; }
     }, true);
+
+    /* "Add by serial number": a search field with a drop-down of the serial numbers in stock; Enter adds the piece. Needed when there are many pieces, so no box has to be ticked. */
+    (function () {
+        var inp = document.getElementById('qserin'), dl = document.getElementById('qserdl'), wrap = document.getElementById('qserwrap');
+        if (!inp) { return; }
+        function has() { var p = (window.RENT || {}).serials || {}; return Object.keys(p).some(function (k) { return (p[k] || []).length; }); }
+        wrap.hidden = !has();
+        function fill() {
+            var q = inp.value.trim().toUpperCase(), used = (function () { var u = {}; rows.forEach(function (r) { (r.serials || []).forEach(function (t) { u[r.id + '|' + t] = 1; }); }); return u; })(), out = [], p = (window.RENT || {}).serials || {};
+            Object.keys(p).forEach(function (id) { (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { var o = sel.querySelector('option[value="' + id + '"]'); return o ? o.textContent.split(' · ')[0] : ''; }(id)) + '</option>'); } }); });
+            dl.innerHTML = out.join('');
+        }
+        inp.addEventListener('input', fill); inp.addEventListener('focus', fill);
+        inp.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') { return; }
+            e.preventDefault();
+            var v = inp.value.trim();
+            if (!v) { return; }
+            if (addSerial(v)) { inp.value = ''; fill(); } else { (function (m) { var eb = $('clienterr'); eb.textContent = m; eb.hidden = false; })('This serial number is not in stock (or is already added).'); }
+        });
+    })();
     sel.addEventListener('change', showSer);
     /* choosing an item in the search box adds it at once, unless it has serial numbers to tick first */
     sel.addEventListener('itempicked', function () {
