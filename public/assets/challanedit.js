@@ -93,10 +93,13 @@
             wrap.hidden = !has();
             function fill() {
                 var q = inp.value.trim().toUpperCase(), used = (function () { var u = {}; qadded.forEach(function (a) { (a.serials || []).forEach(function (t) { u[a.id + '|' + t] = 1; }); }); return u; })(), out = [], p = C.serials || {};
-                Object.keys(p).forEach(function (id) { (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { var o = $('qitem').querySelector('option[value="' + id + '"]'); return o ? o.getAttribute('data-name') : ''; }(id)) + '</option>'); } }); });
+                var cur = $('qitem').value;   // an item chosen above: only its serials; none chosen: nothing listed until something is typed
+            if (!cur && !q) { dl.innerHTML = ''; return; }
+            Object.keys(p).forEach(function (id) { if (cur && String(id) !== String(cur)) { return; } (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { var o = $('qitem').querySelector('option[value="' + id + '"]'); return o ? o.getAttribute('data-name') : ''; }(id)) + '</option>'); } }); });
                 dl.innerHTML = out.join('');
             }
             inp.addEventListener('input', fill); inp.addEventListener('focus', fill);
+        $('qitem').addEventListener('change', fill);
             inp.addEventListener('keydown', function (e) {
                 if (e.key !== 'Enter') { return; }
                 e.preventDefault();

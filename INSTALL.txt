@@ -721,3 +721,5 @@ STEP 41zq - Console error "Invalid or unexpected token" (line 7) fixed: the font
 
 STEP 41zr - "Add by serial number" field
   * Sale, New challan, Edit challan: under the no-barcode item box there is an "Add by serial number" field with a drop-down of the serial numbers in stock. Type or scan a serial and press Enter to add that piece. The tick boxes now show only when an item has 5 or fewer serials. No migration.
+
+STEP 41zs - Serial field list follows the chosen item: with an item chosen only its serials are suggested; with none chosen the list stays empty until something is typed. No migration.
