@@ -163,6 +163,33 @@ class TasksController extends Controller
             'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name']), 'manager' => $manager, 'team' => $team, 'staff' => $manager ? $this->staff() : collect(), 'me' => $me]);
     }
 
+    /* Suggestions for the Item box of an internal task: barcoded pieces (barcode, serial, item, config) and items, matched on what was typed. */
+    public function items(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        if (mb_strlen($q) < 1) {
+            return response()->json([]);
+        }
+        $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
+        $prefix = \App\Support\Barcodes::prefix();
+        $out = [];
+        $code = \App\Support\Barcodes::parse($q);
+        $pieces = DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')
+            ->where(function ($w) use ($like, $code) {
+                $w->where('d.brand_tag', 'like', $like)->orWhere('i.name', 'like', $like)->orWhere('d.config', 'like', $like);
+                if ($code) {
+                    $w->orWhere('d.code', $code);
+                }
+            })->orderBy('d.code')->limit(12)->get(['d.code', 'd.brand_tag', 'd.config', 'i.name']);
+        foreach ($pieces as $p) {
+            $out[] = ['v' => $prefix . $p->code . ' · ' . $p->name . ($p->brand_tag ? ' · ' . $p->brand_tag : ''), 't' => $prefix . $p->code . ' · ' . $p->name, 's' => trim(($p->brand_tag ? 'Serial ' . $p->brand_tag . ' · ' : '') . $p->config)];
+        }
+        foreach (DB::table('items')->where('name', 'like', $like)->orderBy('name')->limit(8)->get(['name']) as $i) {
+            $out[] = ['v' => $i->name, 't' => $i->name, 's' => 'Item'];
+        }
+        return response()->json(array_slice($out, 0, 20));
+    }
+
     /* Download the task list as a CSV: managers get everybody's tasks, everybody else his own (given to him or by him). */
     public function export(Request $request)
     {

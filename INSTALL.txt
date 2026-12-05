@@ -696,3 +696,6 @@ STEP 41zk - Purchase edit barcodes, sale serials, task sorting / internal tasks,
   * Tasks: "Task is for" = A customer / Internal team. Internal tasks have no customer; Purpose is Repair, Purchase or Other, with an optional Item (name, barcode or serial). Shown in the list, edit screen and CSV.
   * Reports > Opening stock: one row for every piece in stock with Barcode, Serial / brand tag, Item, Config, Category, Brand, Store, Kind, Qty. No-barcode items show total quantity and the serials still in stock. Download CSV has the same columns.
   * Migrations: 2026_12_05_000029 (sale_lines.serials) and 2026_12_05_000030 (tasks.task_for, tasks.item_ref). Run php artisan migrate --force.
+
+STEP 41zl - Task "Item" box suggestions
+  * Internal task: typing in "Item (name, barcode or serial)" now shows suggestions (barcode, serial / brand tag, item name, config); pick one with the mouse or arrow keys + Enter. New route /tasks/items. No migration.

@@ -9,7 +9,7 @@
         <label class="f"><span>Task is for *</span><select name="task_for"><option value="customer" @selected(!$isInt)>A customer</option><option value="internal" @selected($isInt)>Internal team (no customer)</option></select></label>
         <label class="f" data-for="customer"><span>Customer *</span><select name="customer_id" required><option value="">Select customer</option>@foreach ($customers as $cu)<option value="{{ $cu->id }}" @selected((string) old('customer_id', $t->customer_id) === (string) $cu->id)>{{ $cu->name }}</option>@endforeach</select></label>
         <label class="f"><span>Purpose of task *</span><select name="purpose" required><option value="">Select purpose</option>@foreach (($isInt ? \App\Support\TaskMeta::INTERNAL_PURPOSES : \App\Support\TaskMeta::PURPOSES) as $o)<option @selected(old('purpose', $t->purpose) === $o)>{{ $o }}</option>@endforeach</select></label>
-        <label class="f" data-for="internal" hidden><span>Item (name, barcode or serial)</span><input name="item_ref" value="{{ old('item_ref', $t->item_ref) }}" maxlength="150" placeholder="Optional: which item is this about"></label>
+        <label class="f" data-for="internal" hidden><span>Item (name, barcode or serial)</span><input name="item_ref" data-url="{{ route('tasks.items') }}" value="{{ old('item_ref', $t->item_ref) }}" maxlength="150" placeholder="Optional: which item is this about"></label>
         <label class="f"><span>Priority *</span><select name="priority" required>@foreach (\App\Support\TaskMeta::PRIORITIES as $o)<option @selected(old('priority', $t->priority ?: 'Normal') === $o)>{{ $o }}</option>@endforeach</select></label>
         <label class="f"><span>Due date *</span><input type="date" name="due_date" value="{{ old('due_date', $t->due_date) }}" required></label>
         @if ($staff->count())
@@ -35,4 +35,5 @@
 })();
 </script>
 </div>
+<script src="{{ \App\Support\Assets::url('assets/taskitem.js') }}"></script>
 @endsection
