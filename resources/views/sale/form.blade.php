@@ -43,6 +43,8 @@
                 <select id="qitem" style="flex:2;max-width:380px"><option value="">Select</option>@foreach ($qtyItems as $i)<option value="{{ $i->id }}" data-left="{{ $i->qty }}" @if ($i->qty === null)data-unl="1"@endif>{{ $i->name }}@if ($i->qty !== null) · {{ $i->qty }} left @else · not counted in stock @endif</option>@endforeach</select>
                 <input class="cell" type="number" min="1" id="qqty" value="1" style="width:70px"><button type="button" class="ab" id="qadd">Add</button>
             </div>
+            <div id="qserbox" hidden style="margin-top:8px"><small class="hint">Serial numbers in stock for this item. Tick the pieces you are selling (optional, not more than the quantity).</small>
+                <div id="qserlist" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;max-height:120px;overflow:auto"></div></div>
         </div>
     </div>
     <div class="cd">
@@ -61,7 +63,7 @@
         'items' => $items->map(function ($i) {
             return ['name' => $i->name, 'gst' => (float) $i->gst_percent, 'price' => (float) $i->sale_price, 'hsn' => (string) $i->hsn];
         })->all(),
-        'billUrl' => $billUrl, 'periodUrl' => $periodUrl, 'rentSac' => $rentSac, 'mode' => old('mode', 'sale'), 'lines' => old('lines') ? array_values(old('lines')) : [], 'rent' => old('rent') ? array_values(old('rent')) : [],
+        'serials' => $serialPool, 'billUrl' => $billUrl, 'periodUrl' => $periodUrl, 'rentSac' => $rentSac, 'mode' => old('mode', 'sale'), 'lines' => old('lines') ? array_values(old('lines')) : [], 'rent' => old('rent') ? array_values(old('rent')) : [],
     ];
 @endphp
 <script>window.SALE = {!! json_encode($sdata, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>

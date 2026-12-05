@@ -48,17 +48,27 @@ class Reports
         return self::purchases($f);
     }
 
-    /* Opening stock report: what is in stock now, item by item (barcoded pieces in stock plus quantity items). */
+    /* Opening stock report: everything in stock now, piece by piece. Barcoded pieces with barcode, serial (brand tag), config and store; quantity items with the serials still in stock. */
     public static function openingStock(): array
     {
-        $rows = DB::table('items as i')->leftJoin('item_qty as q', 'q.item_id', '=', 'i.id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')->leftJoin('categories as c', 'c.id', '=', 'i.category_id')
-            ->orderBy('c.name')->orderBy('i.name')
-            ->selectRaw("i.name, b.name as brand, c.name as category, i.tracked,
-                (select count(*) from devices d where d.item_id = i.id and d.status = 'in_stock') + coalesce(q.qty, 0) as in_stock")->get()
-            ->filter(fn ($r) => (int) $r->in_stock > 0)->values();
-        return ['name' => 'opening-stock-' . date('Y-m-d'), 'cols' => [['Item', ''], ['Category', ''], ['Brand', ''], ['Kind', ''], ['Current stock', 'n']],
-            'rows' => $rows->map(fn ($r) => [$r->name, (string) $r->category, (string) $r->brand, $r->tracked ? 'Barcoded' : 'By quantity', (int) $r->in_stock])->all(),
-            'empty' => 'No stock yet.', 'note' => 'Stock in hand today (dead, rented, repaired and sold items are not counted).'];
+        $prefix = Barcodes::prefix();
+        $rows = [];
+        $pieces = DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')->leftJoin('categories as c', 'c.id', '=', 'i.category_id')
+            ->leftJoin('stores as st', 'st.id', '=', 'd.store_id')->where('d.status', 'in_stock')->orderBy('c.name')->orderBy('i.name')->orderBy('d.code')
+            ->get(['d.code', 'd.brand_tag', 'd.config', 'i.name as item', 'c.name as category', 'b.name as brand', 'st.name as store']);
+        foreach ($pieces as $p) {
+            $rows[] = [$prefix . $p->code, (string) $p->brand_tag, $p->item, (string) $p->config, (string) $p->category, (string) $p->brand, (string) $p->store, 'Barcoded', 1];
+        }
+        $qtys = DB::table('item_qty as q')->join('items as i', 'i.id', '=', 'q.item_id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')->leftJoin('categories as c', 'c.id', '=', 'i.category_id')
+            ->where('q.qty', '>', 0)->orderBy('c.name')->orderBy('i.name')->get(['i.id', 'i.name as item', 'c.name as category', 'b.name as brand', 'q.qty']);
+        $pool = $qtys->count() ? Sales::serialPool($qtys->pluck('id')->all()) : [];
+        foreach ($qtys as $q) {
+            $rows[] = ['No barcode', implode(', ', $pool[(int) $q->id] ?? []), $q->item, '', (string) $q->category, (string) $q->brand, '', 'By quantity', (int) $q->qty];
+        }
+        return ['name' => 'opening-stock-' . date('Y-m-d'),
+            'cols' => [['Barcode', ''], ['Serial / brand tag', ''], ['Item', ''], ['Config', ''], ['Category', ''], ['Brand', ''], ['Store', ''], ['Kind', ''], ['Qty', 'n']],
+            'rows' => $rows, 'empty' => 'No stock yet.',
+            'note' => 'Every piece in stock today, one row each (dead, rented, repaired and sold items are not counted). Items without a barcode show their total quantity and the serial numbers still in stock.'];
     }
 
     /* ---------- On rent by customer ---------- */

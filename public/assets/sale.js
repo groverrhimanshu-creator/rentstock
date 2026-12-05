@@ -57,7 +57,8 @@
         tb.innerHTML = rows;
         box.innerHTML = lines.map(function (l, i) {
             return (l.code ? '<input type="hidden" name="lines[' + i + '][code]" value="' + l.code + '">' : '') +
-                '<input type="hidden" name="lines[' + i + '][item_id]" value="' + l.item_id + '"><input type="hidden" name="lines[' + i + '][qty]" value="' + l.qty + '">';
+                '<input type="hidden" name="lines[' + i + '][item_id]" value="' + l.item_id + '"><input type="hidden" name="lines[' + i + '][qty]" value="' + l.qty + '">' +
+                (!l.code && l.serials && l.serials.length ? '<input type="hidden" name="lines[' + i + '][serials]" value="' + esc(l.serials.join(', ')) + '">' : '');
         }).join('') + (ri ? rentRows.map(function (x, i) {
             return x.q ? '<input type="hidden" name="qrent[' + i + '][id]" value="' + x.qline + '"><input type="hidden" name="qrent[' + i + '][price]" value="' + esc(x.price) + '">'
                 : '<input type="hidden" name="rent[' + i + '][code]" value="' + x.code + '"><input type="hidden" name="rent[' + i + '][price]" value="' + esc(x.price) + '">';
@@ -241,9 +242,21 @@
         if (!(n >= 1)) { err('Quantity must be a whole number of 1 or more.'); return; }
         var have = lines.filter(function (l) { return !l.code && String(l.item_id) === id; })[0];
         if (!unl && (have ? have.qty : 0) + n > left) { err('Only ' + left + ' left in stock.'); return; }
-        if (have) { have.qty += n; } else { lines.push({ code: null, bc: '', item_id: +id, name: C.items[id].name, qty: n, price: C.items[id].price }); }
-        err(''); render();
+        var ser = [].slice.call(document.querySelectorAll('#qserlist input:checked')).map(function (x) { return x.value; });
+        if (ser.length > n) { err('You ticked ' + ser.length + ' serial numbers for a quantity of ' + n + '.'); return; }
+        if (have) { have.qty += n; have.serials = (have.serials || []).concat(ser); if (have.serials.length > have.qty) { err('More serial numbers than the quantity.'); have.qty -= n; have.serials = have.serials.slice(0, have.serials.length - ser.length); return; } }
+        else { lines.push({ code: null, bc: '', item_id: +id, name: C.items[id].name, qty: n, price: C.items[id].price, serials: ser }); }
+        err(''); showSerials(); render();
     });
+    /* serial numbers of the chosen no-barcode item that are still in stock, less those already on this invoice */
+    function showSerials() {
+        var id = $('qitem').value, list = (C.serials || {})[id] || [], used = {}, box = $('qserbox'), out = $('qserlist');
+        lines.forEach(function (l) { (l.serials || []).forEach(function (t) { if (String(l.item_id) === id) { used[t] = 1; } }); });
+        list = list.filter(function (t) { return !used[t]; });
+        out.innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
+        box.hidden = !list.length;
+    }
+    $('qitem').addEventListener('change', showSerials);
 
     /* ---- Sale / Rental invoice ---- */
     var oldPrices = {};
@@ -322,7 +335,7 @@
     (C.lines || []).forEach(function (l) {
         var it = C.items[l.item_id];
         if (!it) { return; }
-        lines.push({ code: l.code ? +l.code : null, bc: l.code ? C.prefix + l.code : '', item_id: +l.item_id, name: it.name, qty: +l.qty || 1, price: l.price });
+        lines.push({ code: l.code ? +l.code : null, bc: l.code ? C.prefix + l.code : '', item_id: +l.item_id, name: it.name, qty: +l.qty || 1, price: l.price, serials: l.serials ? String(l.serials).split(/\s*[,;]+\s*/).filter(Boolean) : [] });
     });
     if (C.mode === 'rentinv') { (C.rent || []).forEach(function (l) { if (l.code) { oldPrices[+l.code] = l.price; } }); setMode('rentinv', true); } else { render(); }
     loadStock();

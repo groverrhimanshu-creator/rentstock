@@ -13,6 +13,33 @@ class Sales
         return Numbers::invoice();
     }
 
+    /* Serial numbers (brand tags) written on the purchases of no-barcode items and not yet sold. Returns [item id => [serial, ...]]. */
+    public static function serialPool(?array $itemIds = null): array
+    {
+        $q = DB::table('purchase_lines')->where('barcoded', 0)->whereNotNull('brand_tags')->where('brand_tags', '!=', '');
+        if ($itemIds !== null) {
+            $q->whereIn('item_id', $itemIds);
+        }
+        $pool = [];
+        foreach ($q->get(['item_id', 'brand_tags']) as $r) {
+            foreach (preg_split('/\s*[,;\n]+\s*/', (string) $r->brand_tags) as $t) {
+                if ($t !== '') {
+                    $pool[(int) $r->item_id][$t] = true;
+                }
+            }
+        }
+        $used = DB::table('sale_lines')->whereNotNull('serials')->where('serials', '!=', '');
+        if ($itemIds !== null) {
+            $used->whereIn('item_id', $itemIds);
+        }
+        foreach ($used->get(['item_id', 'serials']) as $r) {
+            foreach (preg_split('/\s*[,;\n]+\s*/', (string) $r->serials) as $t) {
+                unset($pool[(int) $r->item_id][$t]);
+            }
+        }
+        return array_map(fn ($a) => array_keys($a), array_filter($pool));
+    }
+
     /*
      * $d: customer_id, type, pay_mode, remark, lines => [['code' => int|null, 'item_id' => int, 'qty' => int, 'price' => float]]
      * Returns the new sale id. Throws RuntimeException with a plain message when something cannot be sold.
@@ -54,6 +81,29 @@ class Sales
                 }
             }
 
+            // Serial numbers given for no-barcode pieces: not more than the quantity, none twice, none already sold.
+            $taken = [];
+            foreach ($d['lines'] as $l) {
+                $ser = $l['serials'] ?? [];
+                if (!$ser) {
+                    continue;
+                }
+                $nm = (string) DB::table('items')->where('id', $l['item_id'])->value('name');
+                if (count($ser) > $l['qty']) {
+                    throw new RuntimeException($nm . ': ' . count($ser) . ' serial numbers given for a quantity of ' . $l['qty'] . '.');
+                }
+                $avail = self::serialPool([(int) $l['item_id']])[(int) $l['item_id']] ?? [];
+                foreach ($ser as $t) {
+                    if (isset($taken[$l['item_id'] . '|' . $t])) {
+                        throw new RuntimeException('Serial ' . $t . ' is added twice.');
+                    }
+                    $taken[$l['item_id'] . '|' . $t] = true;
+                    if (DB::table('sale_lines')->where('item_id', $l['item_id'])->where('serials', 'like', '%' . $t . '%')->get(['serials'])->contains(fn ($x) => in_array($t, preg_split('/\s*[,;\n]+\s*/', (string) $x->serials), true))) {
+                        throw new RuntimeException('Serial ' . $t . ' of ' . $nm . ' is already sold.');
+                    }
+                }
+            }
+
             $items = DB::table('items')->whereIn('id', array_column($d['lines'], 'item_id'))->get(['id', 'hsn', 'gst_percent'])->keyBy('id');
             $calc = [];
             foreach ($d['lines'] as $l) {
@@ -75,6 +125,7 @@ class Sales
                 DB::table('sale_lines')->insert([
                     'sale_id' => $sid, 'item_id' => $l['item_id'], 'code' => $l['code'] ?: null, 'qty' => $l['qty'],
                     'price' => $l['price'], 'gst_percent' => $it->gst_percent, 'hsn' => $it->hsn,
+                    'serials' => !empty($l['serials']) ? implode(', ', $l['serials']) : null,
                 ]);
                 if ($l['code']) {
                     DB::table('devices')->where('code', $l['code'])->update(['status' => 'sold', 'customer_id' => $customer->id]);
@@ -149,8 +200,11 @@ class Sales
         $g = [];
         foreach ($lines as $l) {
             $k = $l->item_id . '|' . $l->price;
-            $g[$k] ??= ['item_id' => $l->item_id, 'name' => $l->name, 'hsn' => $l->hsn, 'price' => (float) $l->price, 'gst' => (float) $l->gst_percent, 'qty' => 0, 'codes' => []];
+            $g[$k] ??= ['item_id' => $l->item_id, 'name' => $l->name, 'hsn' => $l->hsn, 'price' => (float) $l->price, 'gst' => (float) $l->gst_percent, 'qty' => 0, 'codes' => [], 'serials' => []];
             $g[$k]['qty'] += $l->qty;
+            if (!empty($l->serials)) {
+                $g[$k]['serials'] = array_merge($g[$k]['serials'], preg_split('/\s*[,;\n]+\s*/', (string) $l->serials));
+            }
             if ($l->code) {
                 $g[$k]['codes'][] = (int) $l->code;
             }

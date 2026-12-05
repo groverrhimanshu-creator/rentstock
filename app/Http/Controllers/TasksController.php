@@ -60,16 +60,28 @@ class TasksController extends Controller
         return $this->staff()->contains('id', $to) ? [$to, 0] : null;
     }
 
-    /* The checks every task needs: customer, purpose, priority and notes. Returns [data, error]. */
+    /* The checks every task needs: who it is for (a customer or the internal team), purpose, priority and notes. Returns [data, error]. */
     private function core(Request $request): array
     {
-        $cid = (int) $request->input('customer_id');
-        if (!$cid || !DB::table('customers')->where('id', $cid)->exists()) {
-            return [null, 'Choose the customer this task is for.'];
-        }
-        $purpose = (string) $request->input('purpose', '');
-        if (!in_array($purpose, TaskMeta::PURPOSES, true)) {
-            return [null, 'Choose the purpose of the task.'];
+        $internal = $request->input('task_for') === 'internal';
+        $cid = null;
+        $ref = null;
+        if ($internal) {
+            $purpose = (string) $request->input('purpose', '');
+            if (!in_array($purpose, TaskMeta::INTERNAL_PURPOSES, true)) {
+                return [null, 'Choose the purpose of the task: Repair, Purchase or Other.'];
+            }
+            $ref = trim((string) $request->input('item_ref', ''));
+            $ref = $ref !== '' ? mb_substr($ref, 0, 150) : null;
+        } else {
+            $cid = (int) $request->input('customer_id');
+            if (!$cid || !DB::table('customers')->where('id', $cid)->exists()) {
+                return [null, 'Choose the customer this task is for.'];
+            }
+            $purpose = (string) $request->input('purpose', '');
+            if (!in_array($purpose, TaskMeta::PURPOSES, true)) {
+                return [null, 'Choose the purpose of the task.'];
+            }
         }
         $priority = (string) $request->input('priority', '');
         if (!in_array($priority, TaskMeta::PRIORITIES, true)) {
@@ -81,9 +93,9 @@ class TasksController extends Controller
         }
         $title = trim((string) $request->input('title', ''));
         if ($title === '') {
-            $title = $purpose . ' - ' . (string) DB::table('customers')->where('id', $cid)->value('name');
+            $title = $purpose . ' - ' . ($internal ? ($ref ?: 'Internal') : (string) DB::table('customers')->where('id', $cid)->value('name'));
         }
-        return [['customer_id' => $cid, 'purpose' => $purpose, 'priority' => $priority, 'notes' => mb_substr($notes, 0, 1000), 'title' => mb_substr($title, 0, 200)], null];
+        return [['customer_id' => $cid, 'task_for' => $internal ? 'internal' : 'customer', 'item_ref' => $ref, 'purpose' => $purpose, 'priority' => $priority, 'notes' => mb_substr($notes, 0, 1000), 'title' => mb_substr($title, 0, 200)], null];
     }
 
     public function index(Request $request)
@@ -123,6 +135,14 @@ class TasksController extends Controller
             }
             $q->orderBy('k.due_date')->orderByRaw("field(k.priority, 'Urgent', 'High', 'Normal', 'Low')")->orderBy('k.id');
         }
+        // Column sorting (click a heading). Overrides the default order above.
+        $cols = ['no' => 'k.id', 'task' => 'k.title', 'customer' => "coalesce(cu.name, 'Internal')", 'priority' => "field(k.priority, 'Urgent', 'High', 'Normal', 'Low')", 'for' => "if(k.assigned_all > 0, 'Everybody', u.name)",
+            'by' => 'g.name', 'due' => 'k.due_date', 'status' => 'k.status'];
+        $sort = array_key_exists((string) $request->query('sort'), $cols) ? (string) $request->query('sort') : '';
+        $dir = $request->query('dir') === 'desc' ? 'desc' : 'asc';
+        if ($sort !== '') {
+            $q->reorder()->orderByRaw($cols[$sort] . ' ' . $dir)->orderBy('k.id');
+        }
         $n = [
             'open' => $base()->where('k.status', 'open')->count(),
             'overdue' => $base()->where('k.status', 'open')->where('k.due_date', '<', $today)->count(),
@@ -139,7 +159,7 @@ class TasksController extends Controller
                     (select count(*) from tasks k where k.user_id = u.id and k.status = 'open' and k.due_date = ?) as n_today,
                     (select count(*) from tasks k where k.user_id = u.id and k.status = 'done') as n_done", [$today, $today])->get();
         }
-        return view('tasks.index', ['rows' => $q->paginate(25)->withQueryString(), 'f' => $f, 'n' => $n, 'today' => $today, 'scope' => $scope, 'who' => $who,
+        return view('tasks.index', ['sort' => $sort, 'dir' => $dir, 'rows' => $q->paginate(25)->withQueryString(), 'f' => $f, 'n' => $n, 'today' => $today, 'scope' => $scope, 'who' => $who,
             'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name']), 'manager' => $manager, 'team' => $team, 'staff' => $manager ? $this->staff() : collect(), 'me' => $me]);
     }
 
@@ -161,9 +181,9 @@ class TasksController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $h = fopen('php://output', 'w');
             fwrite($h, "\xEF\xBB\xBF");
-            fputcsv($h, ['Task no', 'Task', 'Customer', 'Purpose', 'Priority', 'For', 'Given by', 'Due date', 'Status', 'Done on', 'Times rescheduled', 'Notes', 'Close remark'], ',', '"', '');
+            fputcsv($h, ['Task no', 'Task', 'Customer', 'Task for', 'Item', 'Purpose', 'Priority', 'For', 'Given by', 'Due date', 'Status', 'Done on', 'Times rescheduled', 'Notes', 'Close remark'], ',', '"', '');
             foreach ($rows as $r) {
-                fputcsv($h, [TaskMeta::no($r->id), $r->title, $r->customer, $r->purpose, $r->priority, $r->assigned_all == 1 ? 'Everybody' : ($r->assigned_all == 2 ? 'All admins' : $r->assignee), $r->giver, date('d/m/Y', strtotime($r->due_date)), $r->status === 'done' ? 'Done' : ($r->due_date < now()->toDateString() ? 'Overdue' : 'Open'),
+                fputcsv($h, [TaskMeta::no($r->id), $r->title, $r->customer ?: 'Internal team', ($r->task_for ?? 'customer') === 'internal' ? 'Internal' : 'Customer', $r->item_ref, $r->purpose, $r->priority, $r->assigned_all == 1 ? 'Everybody' : ($r->assigned_all == 2 ? 'All admins' : $r->assignee), $r->giver, date('d/m/Y', strtotime($r->due_date)), $r->status === 'done' ? 'Done' : ($r->due_date < now()->toDateString() ? 'Overdue' : 'Open'),
                     $r->done_at ? date('d/m/Y', strtotime($r->done_at)) : '', $r->moved, $r->notes, $r->close_note], ',', '"', '');
             }
             fclose($h);

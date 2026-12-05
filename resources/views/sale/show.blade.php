@@ -26,7 +26,7 @@
         <thead><tr><th>#</th><th>Description</th><th>HSN</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th>@if ($mode !== 'none')<th class="num">GST</th>@endif</tr></thead>
         <tbody>
             @foreach ($groups as $i => $g)
-                <tr><td>{{ $i + 1 }}</td><td><b>{{ $g['name'] }}</b><br><span class="codes">{{ implode(', ', array_map(fn ($c) => \App\Support\Barcodes::text($c), $g['codes'])) }}</span></td><td>{{ $g['hsn'] }}</td>
+                <tr><td>{{ $i + 1 }}</td><td><b>{{ $g['name'] }}</b><br><span class="codes">{{ implode(', ', array_map(fn ($c) => \App\Support\Barcodes::text($c), $g['codes'])) }}</span>@if (!empty($g['serials']))<span class="codes">Serial no: {{ implode(', ', $g['serials']) }}</span>@endif</td><td>{{ $g['hsn'] }}</td>
                     <td class="num">{{ $g['qty'] }} Nos</td><td class="num">{{ \App\Support\Tax::money($g['price']) }}</td><td class="num">{{ \App\Support\Tax::money(\App\Support\Tax::r2($g['qty'] * $g['price'])) }}</td>
                     @if ($mode !== 'none')<td class="num">{{ rtrim(rtrim(number_format($g['gst'], 2, '.', ''), '0'), '.') }}%</td>@endif</tr>
             @endforeach

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 class TaskMeta
 {
     public const PURPOSES = ['Technical Issue', 'Replacement', 'Return', 'Issue or assign new assets'];
+    public const INTERNAL_PURPOSES = ['Repair', 'Purchase', 'Other'];
     public const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
 
     /* Adds "tasks this staff login has to do": given to him, or to everybody (1 = all staff, 2 = all admins). $a is the table alias. */

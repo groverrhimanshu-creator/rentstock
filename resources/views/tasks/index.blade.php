@@ -4,13 +4,18 @@
 @php($can = fn ($a) => \App\Support\Perm::has('tasks.' . $a))
 @php($team_on = \App\Support\Features::taskAssign())
 @php($qs = ['scope' => $scope, 'who' => $who ?: null])
+@php
+$th = function ($key, $label, $cls = '') use ($sort, $dir, $f, $qs) { $nd = $sort === $key && $dir === 'asc' ? 'desc' : 'asc'; $url = route('tasks.index', array_filter($qs + ['f' => $f, 'sort' => $key, 'dir' => $nd])); return '<th' . ($cls ? ' class="' . $cls . '"' : '') . '><a href="' . e($url) . '" style="color:inherit;text-decoration:none;white-space:nowrap">' . e($label) . ($sort === $key ? ($dir === 'asc' ? ' ▲' : ' ▼') : ' <span style="opacity:.35">↕</span>') . '</a></th>'; };
+@endphp
 <div class="pg"><h2>Tasks<small>A task still open after its due date shows in red, here and on the dashboard</small></h2><div class="rowx"><a class="ab" href="{{ route('tasks.export') }}">Download task list</a>@if ($manager || \App\Support\Perm::isAdmin())<a class="ab" href="{{ route('tasks.history') }}">Task history report</a>@endif</div></div>
 @if ($errors->any())<div class="msg bad">{{ $errors->first() }}</div>@endif
 @if ($can('create'))
 <div class="cd"><h3>Add a task</h3>
     <form method="post" action="{{ route('tasks.store') }}" class="fg" autocomplete="off">@csrf
-        <label class="f"><span>Customer *</span><select name="customer_id" required><option value="">Select customer</option>@foreach ($customers as $cu)<option value="{{ $cu->id }}" @selected((string) old('customer_id') === (string) $cu->id)>{{ $cu->name }}</option>@endforeach</select></label>
-        <label class="f"><span>Purpose of task *</span><select name="purpose" required><option value="">Select purpose</option>@foreach (\App\Support\TaskMeta::PURPOSES as $o)<option @selected(old('purpose') === $o)>{{ $o }}</option>@endforeach</select></label>
+        <label class="f"><span>Task is for *</span><select name="task_for"><option value="customer" @selected(old('task_for', 'customer') === 'customer')>A customer</option><option value="internal" @selected(old('task_for') === 'internal')>Internal team (no customer)</option></select></label>
+        <label class="f" data-for="customer"><span>Customer *</span><select name="customer_id" required><option value="">Select customer</option>@foreach ($customers as $cu)<option value="{{ $cu->id }}" @selected((string) old('customer_id') === (string) $cu->id)>{{ $cu->name }}</option>@endforeach</select></label>
+        <label class="f"><span>Purpose of task *</span><select name="purpose" required><option value="">Select purpose</option>@foreach ((old('task_for') === 'internal' ? \App\Support\TaskMeta::INTERNAL_PURPOSES : \App\Support\TaskMeta::PURPOSES) as $o)<option @selected(old('purpose') === $o)>{{ $o }}</option>@endforeach</select></label>
+        <label class="f" data-for="internal" hidden><span>Item (name, barcode or serial)</span><input name="item_ref" value="{{ old('item_ref') }}" maxlength="150" placeholder="Optional: which item is this about"></label>
         <label class="f"><span>Priority *</span><select name="priority" required>@foreach (\App\Support\TaskMeta::PRIORITIES as $o)<option @selected(old('priority', 'Normal') === $o)>{{ $o }}</option>@endforeach</select></label>
         <label class="f"><span>Due date *</span><input type="date" name="due_date" value="{{ old('due_date', $today) }}" required></label>
         @if ($manager)
@@ -20,6 +25,21 @@
         <label class="f" style="grid-column:1/-1"><span>Notes *</span><textarea name="notes" rows="2" maxlength="1000" required placeholder="Write the details of the task">{{ old('notes') }}</textarea></label>
         <div><button class="ab solid">Add task</button></div>
     </form>
+<script>
+(function () {
+    var f = document.currentScript.previousElementSibling.closest('form') || document.currentScript.parentNode, tf = f.querySelector('[name=task_for]');
+    if (!tf) { return; }
+    var cust = f.querySelectorAll('[data-for=customer]'), inte = f.querySelectorAll('[data-for=internal]'), pu = f.querySelector('[name=purpose]'), cu = f.querySelector('[name=customer_id]');
+    var P = { customer: {!! json_encode(\App\Support\TaskMeta::PURPOSES) !!}, internal: {!! json_encode(\App\Support\TaskMeta::INTERNAL_PURPOSES) !!} };
+    function apply(keep) {
+        var k = tf.value === 'internal' ? 'internal' : 'customer', cur = pu.value;
+        cust.forEach(function (e) { e.hidden = k !== 'customer'; }); inte.forEach(function (e) { e.hidden = k !== 'internal'; });
+        cu.required = k === 'customer';
+        pu.innerHTML = '<option value="">Select purpose</option>' + P[k].map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+    }
+    tf.addEventListener('change', apply); apply();
+})();
+</script>
 </div>
 @endif
 <div class="cd">
@@ -37,7 +57,7 @@
         @endforeach
     </div>
     <div class="tw"><table class="t">
-        <thead><tr><th>Task</th><th>Customer</th><th>Priority</th>@if ($team_on)<th>For</th><th>Given by</th>@endif<th>Due</th><th>Status</th><th></th></tr></thead>
+        <thead><tr>{!! $th('task', 'Task') !!}{!! $th('customer', 'Customer') !!}{!! $th('priority', 'Priority') !!}@if ($team_on){!! $th('for', 'For') !!}{!! $th('by', 'Given by') !!}@endif{!! $th('due', 'Due') !!}{!! $th('status', 'Status') !!}<th></th></tr></thead>
         <tbody>
             @forelse ($rows as $r)
                 @php($late = $r->status === 'open' && $r->due_date < $today)
@@ -45,7 +65,7 @@
                 @php($mineOrBoss = $manager || (int) $r->created_by === $me || (int) $r->user_id === $me)
                 <tr @if ($late) style="background:rgba(179,38,30,.07)" @endif>
                     <td><small class="hint"><b>{{ \App\Support\TaskMeta::no($r->id) }}</b></small><br><b>{{ $r->title }}</b>@if ($r->purpose)<br><small class="hint">{{ $r->purpose }}</small>@endif @if ($r->notes)<br><small class="hint">{{ $r->notes }}</small>@endif @if ($r->status === 'done')<br><small class="hint" style="color:#1E7A3B"><b>Close remark:</b> {{ $r->close_note ?: '-' }}</small>@endif @if ($r->moved > 0)<br><small class="hint">moved {{ $r->moved }} time{{ $r->moved === 1 ? '' : 's' }}</small>@endif</td>
-                    <td>{{ $r->customer ?: '-' }}</td><td><span class="pill {{ \App\Support\TaskMeta::priorityPill((string) $r->priority) }}">{{ $r->priority ?: 'Normal' }}</span></td>
+                    <td>@if (($r->task_for ?? 'customer') === 'internal')<span class="pill info">Internal</span>@if ($r->item_ref)<br><small class="hint">{{ $r->item_ref }}</small>@endif @else{{ $r->customer ?: '-' }}@endif</td><td><span class="pill {{ \App\Support\TaskMeta::priorityPill((string) $r->priority) }}">{{ $r->priority ?: 'Normal' }}</span></td>
                     @if ($team_on)<td>{{ (int) $r->assigned_all === 1 ? 'Everybody' : ((int) $r->assigned_all === 2 ? 'All admins' : ((int) $r->user_id === $me ? 'Me' : $r->assignee)) }}</td>
                     <td>{{ (int) $r->created_by === $me ? 'Me' : ($r->giver ?? '-') }}</td>@endif
                     <td>{{ \Carbon\Carbon::parse($r->due_date)->format('d/m/Y') }}</td>

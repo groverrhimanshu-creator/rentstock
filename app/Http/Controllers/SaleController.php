@@ -41,6 +41,7 @@ class SaleController extends Controller
                 ->concat(DB::table('items')->where('tracked', 0)->where('maintain_stock', 0)->get(['id', 'name'])->map(fn ($i) => (object) ['id' => $i->id, 'name' => $i->name, 'qty' => null]))
                 ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'companyState' => (string) DB::table('company_profile')->where('id', 1)->value('state_code'),
+            'serialPool' => Sales::serialPool(),
             'prefix' => Barcodes::prefix(),
             'billFrom' => date('Y-m-d'),
             'billTo' => date('Y-m-d'),
@@ -160,7 +161,8 @@ class SaleController extends Controller
                 if (!$itemId || !DB::table('items')->where('id', $itemId)->exists() || !ctype_digit($qty) || (int) $qty < 1) {
                     return 'Quantity must be a whole number of 1 or more.';
                 }
-                $lines[] = ['code' => null, 'item_id' => $itemId, 'qty' => (int) $qty, 'price' => round((float) $price, 2)];
+                $ser = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($l['serials'] ?? ''))), fn ($t) => $t !== '')));
+                $lines[] = ['code' => null, 'item_id' => $itemId, 'qty' => (int) $qty, 'price' => round((float) $price, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 60), $ser)];
             }
         }
         return $lines;

@@ -688,3 +688,11 @@ STEP 41zj - Report invoice link, outstanding total, challan edit (no-barcode ite
   * Edit challan: items without a barcode can be added (item + quantity + rent) and ticked off again (until some has come back or is billed).
   * Task Manager: task numbers (T-0001), Close remark shown on done tasks (list, customer page, CSV), default tab Everybody for managers,
     Assign to defaults to All, "Who has what" moved to the bottom. No migration.
+
+STEP 41zk - Purchase edit barcodes, sale serials, task sorting / internal tasks, opening stock with serials
+  * Edit purchase: "Add an item" with "With barcode" now makes the barcodes even when the brand-tag box is left blank (tags are made automatically). Same when raising the quantity of a barcoded line, or making a count-only line barcoded. After saving, the message says how many barcodes were created.
+  * New sale (no-barcode items): the serial numbers (brand tags written on the purchase) still in stock are listed; tick the pieces being sold. They are saved on the invoice and shown as "Serial no" on it. A serial cannot be sold twice.
+  * Tasks: click a column heading (Task, Customer, Priority, For, Given by, Due, Status) to sort; click again to reverse.
+  * Tasks: "Task is for" = A customer / Internal team. Internal tasks have no customer; Purpose is Repair, Purchase or Other, with an optional Item (name, barcode or serial). Shown in the list, edit screen and CSV.
+  * Reports > Opening stock: one row for every piece in stock with Barcode, Serial / brand tag, Item, Config, Category, Brand, Store, Kind, Qty. No-barcode items show total quantity and the serials still in stock. Download CSV has the same columns.
+  * Migrations: 2026_12_05_000029 (sale_lines.serials) and 2026_12_05_000030 (tasks.task_for, tasks.item_ref). Run php artisan migrate --force.

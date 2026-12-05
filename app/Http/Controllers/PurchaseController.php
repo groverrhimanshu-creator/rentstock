@@ -36,7 +36,7 @@ class PurchaseController extends Controller
     }
 
     /* New purchase rows from the form (rows with no item or no quantity are ignored). Returns the rows, or an error message as a string. */
-    private function parseNewLines(array $raw)
+    private function parseNewLines(array $raw, bool $autoTags = false)
     {
         $lines = [];
         foreach ($raw as $l) {
@@ -64,7 +64,7 @@ class PurchaseController extends Controller
             $tracked = $bc === null ? (bool) DB::table('items')->where('id', $itemId)->value('tracked') : $bc;
             if ($tracked) {
                 $name = (string) DB::table('items')->where('id', $itemId)->value('name');
-                if (count($tags) !== (int) $qty) {
+                if (!($autoTags && !$tags) && count($tags) !== (int) $qty) {
                     return ('Brand tag: ' . $name . ' needs ' . (int) $qty . ' brand tag' . ((int) $qty === 1 ? '' : 's') . ' (one for each piece, separated by commas). You entered ' . count($tags) . '.');
                 }
                 foreach ($tags as $t) {
@@ -479,13 +479,13 @@ class PurchaseController extends Controller
             $lines[(int) $lid] = ['config' => mb_substr(trim((string) ($l['config'] ?? '')), 0, 150), 'rate' => round((float) $rate, 2),
                 'hsn' => $hsn, 'item_id' => $itemId, 'qty' => $qty === '' ? 0 : (int) $qty, 'tags' => $tags, 'bc' => ($l['bc'] ?? '') === 'yes'];
         }
-        $add = $this->parseNewLines((array) $request->input('add', []));
+        $add = $this->parseNewLines((array) $request->input('add', []), true);
         if (is_string($add)) {
             return $fail($add);
         }
         $remove = array_map('intval', (array) $request->input('remove', []));
         try {
-            Purchases::update($id, [
+            $made = Purchases::update($id, [
                 'supplier_id' => $supplierId, 'inv_no' => mb_substr(trim((string) $request->input('inv_no', '')), 0, 60), 'inv_date' => $date,
                 'type' => $request->input('type') === 'Bill of supply' ? 'Bill of supply' : 'GST',
                 'pay_mode' => (int) DB::table('purchases')->where('id', $id)->value('supplier_id') === $supplierId && in_array($request->input('pay_mode'), ['Cash', 'Cheque/Online', 'Credit'], true) ? $request->input('pay_mode') : $this->supplierPay($supplierId, (string) $request->input('pay_mode')),
@@ -503,7 +503,7 @@ class PurchaseController extends Controller
                 \Illuminate\Support\Facades\Storage::delete($old);
             }
         }
-        return redirect()->route('purchase.show', $id)->with('ok', 'Purchase updated');
+        return redirect()->route('purchase.show', $id)->with('ok', 'Purchase updated' . ($made ? '. ' . $made . ' new barcode' . ($made === 1 ? '' : 's') . ' created (see the Barcodes column below).' : ''));
     }
 
     public function destroy(Request $request, int $id)

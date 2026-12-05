@@ -193,9 +193,10 @@ class Purchases
      * A barcoded line can change item or quantity only while its pieces are in stock and untouched; raising the quantity needs one brand tag per new piece.
      * $d: supplier_id, inv_no, inv_date, type, pay_mode, store_id, lines => [line id => [config, rate, hsn, item_id, qty, tags]]
      */
-    public static function update(int $id, array $d, ?int $userId): void
+    public static function update(int $id, array $d, ?int $userId): int
     {
-        DB::transaction(function () use ($id, $d, $userId) {
+        return DB::transaction(function () use ($id, $d, $userId) {
+            $made = 0;
             $old = DB::table('purchases')->where('id', $id)->lockForUpdate()->first();
             if (!$old) {
                 throw new \RuntimeException('That purchase was not found.');
@@ -232,7 +233,7 @@ class Purchases
 
             // Put new lines on the purchase.
             foreach ($d['add'] ?? [] as $nl) {
-                self::makeLine($id, $nl, $d, $supplier, $userId);
+                $made += self::makeLine($id, $nl, $d, $supplier, $userId);
                 $changes[] = 'added item ' . (string) DB::table('items')->where('id', $nl['item_id'])->value('name') . ' (qty ' . $nl['qty'] . ')';
             }
             if (!DB::table('purchase_lines')->where('purchase_id', $id)->exists()) {
@@ -251,7 +252,7 @@ class Purchases
                 // 0. A count-only line made "with barcode" (also when its item is changed to a barcoded one): the old count comes off stock and one barcode is made per piece.
                 if (!$l->barcoded && !empty($new['bc'])) {
                     $tags = $new['tags'] ?? [];
-                    if (count($tags) !== $qty) {
+                    if ($tags && count($tags) !== $qty) {
                         throw new \RuntimeException('"' . ($names[$itemId] ?? '') . '": to make it a barcoded item enter ' . $qty . ' brand tag' . ($qty === 1 ? '' : 's') . ' in "New brand tags", one for each piece, separated by commas. You entered ' . count($tags) . '.');
                     }
                     self::bumpQty((int) $l->item_id, -(int) $l->qty, 'the line "' . ($names[$l->item_id] ?? '') . '" became a barcoded line');
@@ -262,7 +263,7 @@ class Purchases
                     $his = [];
                     $cfl = [];
                     for ($i = 0; $i < $qty; $i++) {
-                        $dev[] = ['code' => $newCodes[$i], 'item_id' => $itemId, 'config' => $cfg, 'brand_tag' => $tags[$i], 'status' => 'in_stock', 'store_id' => $d['store_id'], 'purchase_id' => $id, 'purchase_line_id' => $l->id, 'created_at' => $now];
+                        $dev[] = ['code' => $newCodes[$i], 'item_id' => $itemId, 'config' => $cfg, 'brand_tag' => $tags[$i] ?? self::tag(), 'status' => 'in_stock', 'store_id' => $d['store_id'], 'purchase_id' => $id, 'purchase_line_id' => $l->id, 'created_at' => $now];
                         $his[] = ['code' => $newCodes[$i], 'at' => $now, 'text' => 'Purchased from ' . $supplier . ' (purchase no ' . $id . ', barcode made when the purchase was edited)', 'user_id' => $userId];
                         $cfl[] = ['code' => $newCodes[$i], 'event' => 'start', 'new' => $cfg, 'note' => 'Purchased from ' . $supplier . ' (purchase no ' . $id . ')', 'user_id' => $userId, 'at' => $now];
                     }
@@ -275,6 +276,7 @@ class Purchases
                     ConfigLog::addMany($cfl);
                     $hsn = ($new['hsn'] ?? '') !== '' ? $new['hsn'] : (string) ($l->hsn ?? '');
                     DB::table('purchase_lines')->where('id', $l->id)->update(['item_id' => $itemId, 'qty' => $qty, 'config' => $cfg, 'rate' => $new['rate'], 'hsn' => $hsn !== '' ? $hsn : null, 'barcoded' => 1, 'brand_tags' => null]);
+                    $made += $qty;
                     $changes[] = 'line ' . $l->id . ' now with barcode: ' . $qty . ' barcode' . ($qty === 1 ? '' : 's') . ' made';
                     continue;
                 }
@@ -313,7 +315,7 @@ class Purchases
                     $cfg = $new['config'] !== '' ? $new['config'] : $iname;
                     if ($l->barcoded && $diff > 0) {
                         $tags = $new['tags'] ?? [];
-                        if (count($tags) !== $diff) {
+                        if ($tags && count($tags) !== $diff) {
                             throw new \RuntimeException('"' . $iname . '": to add ' . $diff . ' piece' . ($diff === 1 ? '' : 's') . ' enter ' . $diff . ' brand tag' . ($diff === 1 ? '' : 's') . ' in "New brand tags", separated by commas. You entered ' . count($tags) . '.');
                         }
                         $newCodes = Barcodes::allocate($diff);
@@ -322,7 +324,7 @@ class Purchases
                         $his = [];
                         $cfl = [];
                         for ($i = 0; $i < $diff; $i++) {
-                            $dev[] = ['code' => $newCodes[$i], 'item_id' => $itemId, 'config' => $cfg, 'brand_tag' => $tags[$i], 'status' => 'in_stock', 'store_id' => $d['store_id'], 'purchase_id' => $id, 'purchase_line_id' => $l->id, 'created_at' => $now];
+                            $dev[] = ['code' => $newCodes[$i], 'item_id' => $itemId, 'config' => $cfg, 'brand_tag' => $tags[$i] ?? self::tag(), 'status' => 'in_stock', 'store_id' => $d['store_id'], 'purchase_id' => $id, 'purchase_line_id' => $l->id, 'created_at' => $now];
                             $his[] = ['code' => $newCodes[$i], 'at' => $now, 'text' => 'Purchased from ' . $supplier . ' (purchase no ' . $id . ', quantity raised)', 'user_id' => $userId];
                             $cfl[] = ['code' => $newCodes[$i], 'event' => 'start', 'new' => $cfg, 'note' => 'Purchased from ' . $supplier . ' (purchase no ' . $id . ')', 'user_id' => $userId, 'at' => $now];
                         }
@@ -333,6 +335,7 @@ class Purchases
                             DB::table('device_history')->insert($c);
                         }
                         ConfigLog::addMany($cfl);
+                        $made += $diff;
                     } elseif ($l->barcoded) {
                         $drop = -$diff;
                         $mine = DB::table('devices')->where('purchase_line_id', $l->id)->where('status', 'in_stock')->orderByDesc('code')->pluck('code')->map(fn ($c) => (int) $c)->all();
@@ -379,6 +382,7 @@ class Purchases
                 DB::table('purchase_lines')->where('id', $l->id)->update(['item_id' => $itemId, 'qty' => $qty, 'config' => $config, 'rate' => $new['rate'], 'hsn' => $hsn !== '' ? $hsn : null]);
             }
             Audit::log('edit', 'purchase', $id, $changes ? implode('; ', $changes) : 'details at the top');
+            return $made;
         });
     }
 }
