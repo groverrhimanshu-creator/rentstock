@@ -38,6 +38,8 @@
                 <button type="button" class="ab sm solid" id="qaddbtn">Add</button>
             </div>
         </div>
+<div id="qserbox" hidden style="margin-top:8px"><small class="hint">Serial numbers in stock for this item. Tick the pieces you are giving (optional, not more than the quantity).</small>
+            <div id="qserlist" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;max-height:120px;overflow:auto"></div></div>
         <div class="tw" id="qbox" hidden style="margin-top:8px"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th>Rent / month each</th><th></th></tr></thead><tbody id="qbody"></tbody></table></div>
         @endif
         <div class="msg bad" id="clienterr" hidden></div>
@@ -45,7 +47,8 @@
         <div class="rowx"><button class="ab solid">Save</button><a class="ab" href="{{ route('rental.show', $r->id) }}">Cancel</a></div>
     </div>
 </form>
-<script>window.CHE = {!! json_encode(['stockUrl' => $stockUrl, 'prefix' => $prefix], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>
+<script>window.CHE = {!! json_encode(['stockUrl' => $stockUrl, 'prefix' => $prefix, 'serials' => $serialPool], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>
+<script src="{{ \App\Support\Assets::url('assets/itemsearch.js') }}"></script>
 <script src="{{ \App\Support\Assets::url('assets/challanedit.js') }}"></script>
 <script>
 (function () {

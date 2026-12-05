@@ -3,7 +3,7 @@
 (function () {
     var META = {};
     [window.PURCHASE, window.PEDIT].forEach(function (c) { if (c && c.items) { c.items.forEach(function (i) { META[String(i.id)] = i; }); } });
-    var SEL = 'select[data-f=item], select[name$="[item_id]"], #qi-cat, #qi-brand';
+    var SEL = 'select[data-f=item], select[name$="[item_id]"], #qi-cat, #qi-brand, #qitem, #q-item';
     var pop = null, cur = null;   // the one open suggestion list and the box it belongs to
     function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

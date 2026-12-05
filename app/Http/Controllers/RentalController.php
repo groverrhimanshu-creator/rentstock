@@ -60,6 +60,7 @@ class RentalController extends Controller
     public function create()
     {
         return view('rental.form', [
+            'serialPool' => \App\Support\Sales::serialPool(),
             'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name', 'bill_type', 'duration']),
             'stockItems' => DB::table('devices as d')->join('items as i', 'i.id', '=', 'd.item_id')->where('d.status', 'in_stock')
                 ->groupBy('i.id', 'i.name')->orderBy('i.name')->get(['i.id', 'i.name', DB::raw('count(*) as n')]),
@@ -120,7 +121,8 @@ class RentalController extends Controller
             if (isset($qlines[$item])) {
                 return $fail('The same item without a barcode is added twice. Add it once with the full quantity.');
             }
-            $qlines[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2)];
+            $ser = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($q['serials'] ?? ''))), fn ($t) => $t !== '')));
+            $qlines[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 60), $ser)];
         }
         if (!$lines && !$qlines) {
             return $fail('Add at least one item.');
@@ -243,7 +245,7 @@ class RentalController extends Controller
             ->where(fn ($w) => $w->where('i.maintain_stock', 0)->orWhere('q.qty', '>', 0))
             ->orderBy('i.name')->get(['i.id', 'i.name', 'i.rent_per_month', 'i.maintain_stock', DB::raw('q.qty as qty')]) : collect();
         return view($r->kind === 'invoice' ? 'rental.edit-invoice' : 'rental.edit-challan', [
-            'qtyItems' => $qtyItems,
+            'qtyItems' => $qtyItems, 'serialPool' => \App\Support\Sales::serialPool(),
             'why' => $why, 'stockUrl' => route('sale.stock'), 'prefix' => \App\Support\Barcodes::prefix(),
             'r' => $r, 'lines' => $lines, 'customer' => (string) DB::table('customers')->where('id', $r->customer_id)->value('name'),
         ]);
@@ -311,7 +313,8 @@ class RentalController extends Controller
                     if (isset($qadd[$item])) {
                         return $fail('The same item without a barcode is added twice. Add it once with the full quantity.');
                     }
-                    $qadd[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2)];
+                    $ser = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($q['serials'] ?? ''))), fn ($t) => $t !== '')));
+                    $qadd[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 60), $ser)];
                 }
                 $remove = array_map('intval', (array) $request->input('remove', []));
                 Rentals::updateChallan($id, $common + ['return_by' => $returnBy, 'rents' => $rents, 'remove' => $remove, 'add' => $add, 'qadd' => array_values($qadd)], $request->user()->id);

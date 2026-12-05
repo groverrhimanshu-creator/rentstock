@@ -101,9 +101,10 @@ class Rentals
                 $hist[] = ['code' => $l['code'], 'at' => $now, 'text' => 'Rented to ' . $customer->name . ' · challan ' . $no, 'user_id' => $userId];
             }
             foreach ($qlines as $q) {
+                Sales::checkSerials((int) $q['item_id'], (int) $q['qty'], $q['serials'] ?? []);
                 self::takeQty((int) $q['item_id'], (int) $q['qty']);
                 $lines[] = [
-                    'rental_id' => $rid, 'code' => null, 'item_id' => $q['item_id'], 'qty' => (int) $q['qty'], 'rent' => $q['rent'],
+                    'rental_id' => $rid, 'code' => null, 'item_id' => $q['item_id'], 'qty' => (int) $q['qty'], 'rent' => $q['rent'], 'serials' => !empty($q['serials']) ? implode(', ', $q['serials']) : null,
                     'gst_percent' => $qitems[$q['item_id']]->gst_percent, 'hsn' => config('rentstock.rent_sac', '997315'), 'from_at' => $now,
                 ];
             }
@@ -285,9 +286,10 @@ class Rentals
                     if (!$it) {
                         throw new RuntimeException('One of the items without a barcode was not found.');
                     }
+                    Sales::checkSerials((int) $q['item_id'], (int) $q['qty'], $q['serials'] ?? []);
                     self::takeQty((int) $q['item_id'], (int) $q['qty']);
                     DB::table('rental_lines')->insert([
-                        'rental_id' => $id, 'code' => null, 'item_id' => $q['item_id'], 'qty' => (int) $q['qty'], 'rent' => $q['rent'],
+                        'rental_id' => $id, 'code' => null, 'item_id' => $q['item_id'], 'qty' => (int) $q['qty'], 'rent' => $q['rent'], 'serials' => !empty($q['serials']) ? implode(', ', $q['serials']) : null,
                         'gst_percent' => $it->gst_percent, 'hsn' => config('rentstock.rent_sac', '997315'), 'from_at' => $now,
                     ]);
                     $changes[] = 'added ' . $it->name . ' x' . $q['qty'] . ' (no barcode)';

@@ -700,3 +700,9 @@ STEP 41zk - Purchase edit barcodes, sale serials, task sorting / internal tasks,
 STEP 41zl - Task "Item" box suggestions
   * Internal task: typing in "Item (name, barcode or serial)" now shows suggestions (barcode, serial / brand tag, item name, config); pick one with the mouse or arrow keys + Enter. New route /tasks/items. No migration.
   * (41zl, update) Typing only the prefix (e.g. KPI) lists the newest pieces in stock; KPI6000 or 6000 matches barcodes starting with those digits. When nothing matches, the box says so.
+
+STEP 41zm - Serial list cleanup, serials and item search for no-barcode items in rentals
+  * Serial lists ignore placeholder tags (0, -, NA, none ...), so "0" no longer shows as a serial.
+  * New challan and Edit challan: tick the serial numbers (brand tags) of the no-barcode pieces being given on rent. They show on the challan as "Serial no". A serial out on rent or sold is not offered again; it is offered again after the item comes back.
+  * The "Items without a barcode" item box on Sale, New challan and Edit challan is now a search box with a drop-down list.
+  * Migration 2026_12_05_000031 (rental_lines.serials). Run php artisan migrate --force.

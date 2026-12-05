@@ -13,17 +13,24 @@ class Sales
         return Numbers::invoice();
     }
 
-    /* Serial numbers (brand tags) written on the purchases of no-barcode items and not yet sold. Returns [item id => [serial, ...]]. */
+    /* Tags that are only a placeholder, not a real serial number. */
+    public static function junkSerial(string $t): bool
+    {
+        return in_array(strtolower(trim($t)), ['', '0', '-', '--', 'na', 'n/a', 'none', 'null', 'nil', 'no'], true);
+    }
+
+    /* Serial numbers (brand tags) written on the purchases of no-barcode items and not yet sold or out on rent. Returns [item id => [serial, ...]]. */
     public static function serialPool(?array $itemIds = null): array
     {
+        $split = fn ($v) => preg_split('/\s*[,;\n]+\s*/', (string) $v);
         $q = DB::table('purchase_lines')->where('barcoded', 0)->whereNotNull('brand_tags')->where('brand_tags', '!=', '');
         if ($itemIds !== null) {
             $q->whereIn('item_id', $itemIds);
         }
         $pool = [];
         foreach ($q->get(['item_id', 'brand_tags']) as $r) {
-            foreach (preg_split('/\s*[,;\n]+\s*/', (string) $r->brand_tags) as $t) {
-                if ($t !== '') {
+            foreach ($split($r->brand_tags) as $t) {
+                if (!self::junkSerial($t)) {
                     $pool[(int) $r->item_id][$t] = true;
                 }
             }
@@ -33,11 +40,38 @@ class Sales
             $used->whereIn('item_id', $itemIds);
         }
         foreach ($used->get(['item_id', 'serials']) as $r) {
-            foreach (preg_split('/\s*[,;\n]+\s*/', (string) $r->serials) as $t) {
+            foreach ($split($r->serials) as $t) {
+                unset($pool[(int) $r->item_id][$t]);
+            }
+        }
+        $out = DB::table('rental_lines')->whereNotNull('serials')->where('serials', '!=', '')->whereColumn('qty_back', '<', 'qty');
+        if ($itemIds !== null) {
+            $out->whereIn('item_id', $itemIds);
+        }
+        foreach ($out->get(['item_id', 'serials']) as $r) {
+            foreach ($split($r->serials) as $t) {
                 unset($pool[(int) $r->item_id][$t]);
             }
         }
         return array_map(fn ($a) => array_keys($a), array_filter($pool));
+    }
+
+    /* Checks the serial numbers given for one quantity line: not more than the quantity and all still in stock. Throws a plain message. */
+    public static function checkSerials(int $itemId, int $qty, array $serials): void
+    {
+        if (!$serials) {
+            return;
+        }
+        $nm = (string) DB::table('items')->where('id', $itemId)->value('name');
+        if (count($serials) > $qty) {
+            throw new RuntimeException($nm . ': ' . count($serials) . ' serial numbers given for a quantity of ' . $qty . '.');
+        }
+        $avail = self::serialPool([$itemId])[$itemId] ?? [];
+        foreach ($serials as $t) {
+            if (!in_array($t, $avail, true)) {
+                throw new RuntimeException('Serial ' . $t . ' of ' . $nm . ' is not in stock (already sold or on rent).');
+            }
+        }
     }
 
     /*

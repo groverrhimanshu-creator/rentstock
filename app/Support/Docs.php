@@ -39,7 +39,10 @@ class Docs
         $g = [];
         foreach ($lines as $l) {
             $k = $l->item_id . '|' . $l->rent;
-            $g[$k] ??= ['name' => $l->name, 'hsn' => $l->hsn, 'qty' => 0, 'codes' => []];
+            $g[$k] ??= ['name' => $l->name, 'hsn' => $l->hsn, 'qty' => 0, 'codes' => [], 'serials' => []];
+            if (!empty($l->serials)) {
+                $g[$k]['serials'] = array_merge($g[$k]['serials'], preg_split('/\s*[,;\n]+\s*/', (string) $l->serials));
+            }
             $g[$k]['qty'] += max(1, (int) $l->qty);
             if ($l->code !== null) {
                 $g[$k]['codes'][] = (int) $l->code;

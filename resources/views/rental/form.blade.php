@@ -38,6 +38,8 @@
             <label class="f"><span>Rent / month (each)</span><input type="number" id="q-rent" min="0" step="0.01" value="0"></label>
             <div style="align-self:end"><button type="button" class="ab solid" id="q-add">Add</button></div>
         </div>
+<div id="q-serbox" hidden style="margin-top:8px"><small class="hint">Serial numbers in stock for this item. Tick the pieces you are giving (optional, not more than the quantity).</small>
+            <div id="q-serlist" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;max-height:120px;overflow:auto"></div></div>
         <div class="tw" id="q-table" hidden style="margin-top:8px"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th>Rent / month (each)</th><th></th></tr></thead><tbody id="q-body"></tbody></table></div>
         <p class="hint">These items have no barcode. They leave stock now, appear on the challan, and are billed on the rental invoice. Bring them back on the Return screen.</p>
     </div>
@@ -51,7 +53,7 @@
     </div>
 </form>
 @php
-    $rdata = ['sac' => (string) config('rentstock.rent_sac', '997315'), 'prefix' => $prefix, 'stockUrl' => route('sale.stock'), 'lines' => old('lines') ? array_values(old('lines')) : []];
+    $rdata = ['sac' => (string) config('rentstock.rent_sac', '997315'), 'prefix' => $prefix, 'serials' => $serialPool, 'stockUrl' => route('sale.stock'), 'lines' => old('lines') ? array_values(old('lines')) : []];
 @endphp
 <script>
 (function () {
@@ -70,10 +72,20 @@
             return '<tr><td>' + esc(r.name) + '<input type="hidden" name="qlines[' + i + '][item_id]" value="' + r.id + '"></td>' +
                 '<td class="num"><input class="cell" type="number" min="1" step="1" name="qlines[' + i + '][qty]" data-i="' + i + '" data-f="qty" value="' + esc(r.qty) + '"></td>' +
                 '<td><input class="cell" type="number" min="0" step="0.01" name="qlines[' + i + '][rent]" data-i="' + i + '" data-f="rent" value="' + esc(r.rent) + '"></td>' +
-                '<td><button type="button" class="ab sm danger" data-del="' + i + '">Remove</button></td></tr>';
+                '<td><button type="button" class="ab sm danger" data-del="' + i + '">Remove</button></td></tr>' +
+                (r.serials && r.serials.length ? '<tr><td colspan="4"><small class="hint">Serial no: ' + esc(r.serials.join(', ')) + '</small><input type="hidden" name="qlines[' + i + '][serials]" value="' + esc(r.serials.join(', ')) + '"></td></tr>' : '');
         }).join('');
+        showSer();
+    }
+    function showSer() {
+        var id = $('q-item').value, list = ((window.RENT || {}).serials || {})[id] || [], used = {}, ids = String(id);
+        rows.forEach(function (r) { (r.serials || []).forEach(function (t) { if (String(r.id) === ids) { used[t] = 1; } }); });
+        list = list.filter(function (t) { return !used[t]; });
+        $('q-serlist').innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
+        $('q-serbox').hidden = !list.length;
     }
     var sel = $('q-item');
+    sel.addEventListener('change', showSer);
     sel.addEventListener('change', function () { var o = sel.options[sel.selectedIndex]; if (o && o.value) { $('q-rent').value = o.getAttribute('data-rent') || 0; } });
     $('q-add').addEventListener('click', function () {
         var o = sel.options[sel.selectedIndex], q = parseInt($('q-qty').value, 10), eb = $('clienterr');
@@ -84,16 +96,19 @@
         if (max !== '' && max != null && q > parseFloat(max)) { return bad('Only ' + max + ' of ' + o.textContent.split(' · ')[0] + ' in stock.'); }
         if (rows.some(function (r) { return String(r.id) === String(o.value); })) { return bad('This item is already added. Change its quantity in the list.'); }
         eb.hidden = true;
-        rows.push({ id: o.value, name: o.textContent.split(' · ')[0], qty: q, rent: $('q-rent').value || 0 });
+        var ser = [].slice.call(document.querySelectorAll('#q-serlist input:checked')).map(function (x) { return x.value; });
+        if (ser.length > q) { return bad('You ticked ' + ser.length + ' serial numbers for a quantity of ' + q + '.'); }
+        rows.push({ id: o.value, name: o.textContent.split(' · ')[0], qty: q, rent: $('q-rent').value || 0, serials: ser });
         sel.value = ''; $('q-qty').value = 1; $('q-rent').value = 0; paint();
     });
     $('q-body').addEventListener('input', function (e) { var i = e.target.getAttribute('data-i'); if (i != null) { rows[i][e.target.getAttribute('data-f')] = e.target.value; } });
     $('q-body').addEventListener('click', function (e) { var i = e.target.getAttribute('data-del'); if (i != null) { rows.splice(+i, 1); paint(); } });
     var oq = {!! json_encode(array_values((array) old('qlines', [])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
-    oq.forEach(function (r) { var o = sel.querySelector('option[value="' + r.item_id + '"]'); if (o) { rows.push({ id: r.item_id, name: o.textContent.split(' · ')[0], qty: r.qty, rent: r.rent }); } });
+    oq.forEach(function (r) { var o = sel.querySelector('option[value="' + r.item_id + '"]'); if (o) { rows.push({ id: r.item_id, name: o.textContent.split(' · ')[0], qty: r.qty, rent: r.rent, serials: r.serials ? String(r.serials).split(/\s*[,;]+\s*/).filter(Boolean) : [] }); } });
     paint();
 })();
 </script>
 <script>window.RENT = {!! json_encode($rdata, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>
+<script src="{{ \App\Support\Assets::url('assets/itemsearch.js') }}"></script>
 <script src="{{ \App\Support\Assets::url('assets/rental.js') }}"></script>
 @endsection
