@@ -70,10 +70,10 @@
             });
             return exact || (hit.length === 1 ? hit[0] : null);
         }
-        function addSerial(text) {
+        function addSerial(text, only) {
             var used = {};
             qadded.forEach(function (a) { (a.serials || []).forEach(function (t) { used[a.id + '|' + t] = 1; }); });
-            var m = findSerial(C.serials, text, used);
+            var m = findSerial(only && C.serials[only] ? (function () { var o = {}; o[only] = C.serials[only]; return o; })() : C.serials, text, used);
             if (!m) { return false; }
             var o = $('qitem').querySelector('option[value="' + m.id + '"]'), have = qadded.filter(function (a) { return String(a.id) === String(m.id); })[0];
             if (have) { have.qty = (+have.qty) + 1; have.serials = (have.serials || []).concat([m.serial]); }
@@ -98,14 +98,14 @@
             Object.keys(p).forEach(function (id) { if (cur && String(id) !== String(cur)) { return; } (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { var o = $('qitem').querySelector('option[value="' + id + '"]'); return o ? o.getAttribute('data-name') : ''; }(id)) + '</option>'); } }); });
                 dl.innerHTML = out.join('');
             }
-            inp.addEventListener('input', fill); inp.addEventListener('focus', fill);
+            inp.addEventListener('input', function () { fill(); showSer(); }); inp.addEventListener('focus', fill);
         $('qitem').addEventListener('change', fill);
             inp.addEventListener('keydown', function (e) {
                 if (e.key !== 'Enter') { return; }
                 e.preventDefault();
                 var v = inp.value.trim();
                 if (!v) { return; }
-                if (addSerial(v)) { inp.value = ''; fill(); } else { err('This serial number is not in stock (or is already added).'); }
+                if (addSerial(v, $('qitem').value)) { inp.value = ''; fill(); showSer(); } else { err('This serial number is not in stock (or is already added).'); }
             });
         })();
 
@@ -113,16 +113,12 @@
             var id = $('qitem').value, list = (C.serials || {})[id] || [], used = {};
             qadded.forEach(function (a) { (a.serials || []).forEach(function (t) { if (String(a.id) === id) { used[t] = 1; } }); });
             list = list.filter(function (t) { return !used[t]; });
+            var fq = ($('qserin') || {}).value ? $('qserin').value.trim().toUpperCase() : '';
+            if (fq) { list = list.filter(function (t) { return String(t).toUpperCase().indexOf(fq) !== -1; }); }
             $('qserlist').innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
-            $('qserbox').hidden = !list.length || list.length > 5;
+            $('qserbox').hidden = !list.length;
         }
         $('qitem').addEventListener('change', function () { var o = this.options[this.selectedIndex]; $('qrent').value = o && o.value ? (o.getAttribute('data-rent') || '') : ''; showSer(); });
-        $('qitem').addEventListener('itempicked', function () {
-            var id = $('qitem').value, n = qadded.length;
-            if (!id || ((C.serials || {})[id] || []).length) { return; }
-            $('qaddbtn').click();
-            if (qadded.length > n) { var b = $('qitem').parentNode.querySelector('input[type=text]'); if (b) { b.value = ''; b.focus(); } }
-        });
         $('qaddbtn').addEventListener('click', function () {
             var o = $('qitem').options[$('qitem').selectedIndex], q = Math.floor(Number($('qqty').value) || 0), r = $('qrent').value;
             if (!o || !o.value) { err('Select the item to add.'); return; }

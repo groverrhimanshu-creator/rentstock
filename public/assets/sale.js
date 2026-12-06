@@ -262,10 +262,10 @@ function findSerial(map, text, skip) {
         return exact || (hit.length === 1 ? hit[0] : null);
     }
     /* a serial number typed or scanned (full, or enough of it to be only one piece) and Enter adds that piece at once */
-    function addSerial(text) {
+    function addSerial(text, only) {
         var used = {};
         lines.forEach(function (l) { (l.serials || []).forEach(function (t) { used[l.item_id + '|' + t] = 1; }); });
-        var m = findSerial(C.serials, text, used);
+        var m = findSerial(only && C.serials[only] ? (function () { var o = {}; o[only] = C.serials[only]; return o; })() : C.serials, text, used);
         if (!m) { return false; }
         var opt = $('qitem').querySelector('option[value="' + m.id + '"]'), left = opt ? Number(opt.getAttribute('data-left')) || 0 : 0, unl = opt ? opt.getAttribute('data-unl') === '1' : true;
         var have = lines.filter(function (l) { return !l.code && String(l.item_id) === String(m.id); })[0];
@@ -293,31 +293,26 @@ function findSerial(map, text, skip) {
             Object.keys(p).forEach(function (id) { if (cur && String(id) !== String(cur)) { return; } (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { return (C.items[id] || {}).name || ''; }(id)) + '</option>'); } }); });
             dl.innerHTML = out.join('');
         }
-        inp.addEventListener('input', fill); inp.addEventListener('focus', fill);
+        inp.addEventListener('input', function () { fill(); showSerials(); }); inp.addEventListener('focus', fill);
         $('qitem').addEventListener('change', fill);
         inp.addEventListener('keydown', function (e) {
             if (e.key !== 'Enter') { return; }
             e.preventDefault();
             var v = inp.value.trim();
             if (!v) { return; }
-            if (addSerial(v)) { inp.value = ''; fill(); } else { err('This serial number is not in stock (or is already added).'); }
+            if (addSerial(v, $('qitem').value)) { inp.value = ''; fill(); showSerials(); } else { err('This serial number is not in stock (or is already added).'); }
         });
     })();
     function showSerials() {
         var id = $('qitem').value, list = (C.serials || {})[id] || [], used = {}, box = $('qserbox'), out = $('qserlist');
         lines.forEach(function (l) { (l.serials || []).forEach(function (t) { if (String(l.item_id) === id) { used[t] = 1; } }); });
         list = list.filter(function (t) { return !used[t]; });
+        var fq = ($('qserin') || {}).value ? $('qserin').value.trim().toUpperCase() : '';
+        if (fq) { list = list.filter(function (t) { return String(t).toUpperCase().indexOf(fq) !== -1; }); }
         out.innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
-        box.hidden = !list.length || list.length > 5;   // many pieces: use the serial search field instead of ticking
+        box.hidden = !list.length;
     }
     $('qitem').addEventListener('change', showSerials);
-    /* choosing an item in the search box adds it (quantity 1, or the quantity typed) at once; items that have serial numbers wait so the pieces can be ticked */
-    $('qitem').addEventListener('itempicked', function () {
-        var id = $('qitem').value, before = lines.reduce(function (a, l) { return a + (l.qty || 0); }, 0);
-        if (!id || ((C.serials || {})[id] || []).length) { return; }
-        $('qadd').click();
-        if (lines.reduce(function (a, l) { return a + (l.qty || 0); }, 0) > before) { $('qitem').value = ''; $('qqty').value = 1; showSerials(); var b = $('qitem').parentNode.querySelector('input[type=text]'); if (b) { b.value = ''; b.focus(); } }
-    });
 
     /* ---- Sale / Rental invoice ---- */
     var oldPrices = {};

@@ -82,8 +82,10 @@
         var id = $('q-item').value, list = ((window.RENT || {}).serials || {})[id] || [], used = {}, ids = String(id);
         rows.forEach(function (r) { (r.serials || []).forEach(function (t) { if (String(r.id) === ids) { used[t] = 1; } }); });
         list = list.filter(function (t) { return !used[t]; });
+        var fq = ($('qserin') || {}).value ? $('qserin').value.trim().toUpperCase() : '';
+        if (fq) { list = list.filter(function (t) { return String(t).toUpperCase().indexOf(fq) !== -1; }); }
         $('q-serlist').innerHTML = list.map(function (t) { return '<label style="white-space:nowrap"><input type="checkbox" value="' + esc(t) + '"> ' + esc(t) + '</label>'; }).join('');
-        $('q-serbox').hidden = !list.length || list.length > 5;
+        $('q-serbox').hidden = !list.length;
     }
     var sel = $('q-item');
     function findSerial(map, text, skip) {
@@ -98,10 +100,10 @@
         });
         return exact || (hit.length === 1 ? hit[0] : null);
     }
-    function addSerial(text) {
+    function addSerial(text, only) {
         var used = {};
         rows.forEach(function (r) { (r.serials || []).forEach(function (t) { used[r.id + '|' + t] = 1; }); });
-        var m = findSerial((window.RENT || {}).serials, text, used), eb = $('clienterr');
+        var SP = (window.RENT || {}).serials || {}, m = findSerial(only && SP[only] ? (function () { var o = {}; o[only] = SP[only]; return o; })() : SP, text, used), eb = $('clienterr');
         if (!m) { return false; }
         var o = sel.querySelector('option[value="' + m.id + '"]'), max = o ? o.getAttribute('data-max') : '', have = rows.filter(function (r) { return String(r.id) === String(m.id); })[0];
         if (max !== '' && max != null && (have ? +have.qty : 0) + 1 > parseFloat(max)) { eb.textContent = 'Only ' + max + ' in stock.'; eb.hidden = false; return true; }
@@ -128,24 +130,17 @@
             Object.keys(p).forEach(function (id) { if (cur && String(id) !== String(cur)) { return; } (p[id] || []).forEach(function (s) { if (!used[id + '|' + s] && (!q || String(s).toUpperCase().indexOf(q) !== -1) && out.length < 40) { out.push('<option value="' + esc(s) + '">' + esc(function (id) { var o = sel.querySelector('option[value="' + id + '"]'); return o ? o.textContent.split(' · ')[0] : ''; }(id)) + '</option>'); } }); });
             dl.innerHTML = out.join('');
         }
-        inp.addEventListener('input', fill); inp.addEventListener('focus', fill);
+        inp.addEventListener('input', function () { fill(); showSer(); }); inp.addEventListener('focus', fill);
         sel.addEventListener('change', fill);
         inp.addEventListener('keydown', function (e) {
             if (e.key !== 'Enter') { return; }
             e.preventDefault();
             var v = inp.value.trim();
             if (!v) { return; }
-            if (addSerial(v)) { inp.value = ''; fill(); } else { (function (m) { var eb = $('clienterr'); eb.textContent = m; eb.hidden = false; })('This serial number is not in stock (or is already added).'); }
+            if (addSerial(v, sel.value)) { inp.value = ''; fill(); showSer(); } else { (function (m) { var eb = $('clienterr'); eb.textContent = m; eb.hidden = false; })('This serial number is not in stock (or is already added).'); }
         });
     })();
     sel.addEventListener('change', showSer);
-    /* choosing an item in the search box adds it at once, unless it has serial numbers to tick first */
-    sel.addEventListener('itempicked', function () {
-        var id = sel.value, n = rows.length;
-        if (!id || (((window.RENT || {}).serials || {})[id] || []).length) { return; }
-        $('q-add').click();
-        if (rows.length > n) { var b = sel.parentNode.querySelector('input[type=text]'); if (b) { b.value = ''; b.focus(); } }
-    });
     sel.addEventListener('change', function () { var o = sel.options[sel.selectedIndex]; if (o && o.value) { $('q-rent').value = o.getAttribute('data-rent') || 0; } });
     $('q-add').addEventListener('click', function () {
         var o = sel.options[sel.selectedIndex], q = parseInt($('q-qty').value, 10), eb = $('clienterr');

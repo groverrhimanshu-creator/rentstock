@@ -730,3 +730,5 @@ STEP 41zt - Rental invoices in the sales register, RAM 8+8+8, processor old valu
   * Upgrade Assets: the Processor row now shows the processor now in the config (for example i5/8th) in the "Now" column, like RAM and SSD.
   * Edit purchase: on a no-barcode line the "New brand tags" box now shows the serial numbers already written and can add or change them (one per piece; 0, NA, - are ignored). These are the serials the Sale / challan "Add by serial number" field offers. Items bought without serial numbers show none until they are added here.
   * No migration.
+
+STEP 41zu - Choosing a no-barcode item no longer adds it. Choose the item first; its serial numbers are listed below (all of them, filtered as you type in "Add by serial number"); type a serial and press Enter to add that piece (with an item chosen only its serials are searched). For items without serials use Qty + Add. Sale, New challan, Edit challan. No migration.
