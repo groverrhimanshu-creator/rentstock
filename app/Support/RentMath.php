@@ -192,7 +192,7 @@ class RentMath
         $seen = [];
         foreach ($ups as $u) {
             $old = self::partOld($cur, $u['part']);
-            $new = $u['part'] === 'Processor' ? self::procNew($cur, (string) ($u['text'] ?? '')) : (($u['val'] ?? null) ? self::partNew($cur, $u['part'], (int) $u['val'], isset($seen[$u['part']])) : $cur);
+            $new = $u['part'] === 'Processor' ? self::procNew($cur, (string) ($u['text'] ?? '')) : (($u['val'] ?? null) ? self::partNew($cur, $u['part'], (int) $u['val'], isset($u['mode']) && $u['mode'] !== null ? $u['mode'] === 'add' : isset($seen[$u['part']])) : $cur);
             $seen[$u['part']] = true;
             $out[] = ['part' => $u['part'], 'old' => $old, 'cfg_before' => $cur, 'cfg_after' => $new];
             $cur = $new;

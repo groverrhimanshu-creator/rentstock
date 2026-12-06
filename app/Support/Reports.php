@@ -209,6 +209,28 @@ class Reports
         return $q;
     }
 
+    /* The same filters for the rental invoices (rentals of kind invoice), which belong in the sales register too. */
+    private static function rentalInvoicesQuery(array $f)
+    {
+        [$from, $to] = self::monthRange($f);
+        $q = DB::table('rentals as s')->join('customers as c', 'c.id', '=', 's.customer_id')->where('s.kind', 'invoice')->whereRaw('date(s.created_at) between ? and ?', [$from, $to]);
+        if (!empty($f['customer'])) {
+            $q->where('s.customer_id', (int) $f['customer']);
+        }
+        $term = trim((string) ($f['q'] ?? ''));
+        if ($term !== '') {
+            $like = '%' . $term . '%';
+            $q->where(function ($w) use ($like) {
+                $w->where('s.no', 'like', $like)->orWhere('c.name', 'like', $like);
+            });
+        }
+        [$cond, $b] = self::lineFilter($f, 'lx');
+        if ($cond !== '') {
+            $q->whereRaw('exists (select 1 from rental_lines lx where lx.rental_id = s.id' . $cond . ')', $b);
+        }
+        return $q;
+    }
+
     private static function salesFilters(array $f, string $from, string $to): array
     {
         return ['from' => $from, 'to' => $to, 'customer' => !empty($f['customer']) ? (int) $f['customer'] : '',
@@ -226,24 +248,43 @@ class Reports
         [$cond, $b] = self::lineFilter($f, 'l');
 
         if (($f['by'] ?? '') === 'item') {
-            $rows = self::salesQuery($f)->join('sale_lines as l', 'l.sale_id', '=', 's.id')->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as ct', 'ct.id', '=', 'i.category_id')
+            $acc = [];   // item id => name, category, invoices, qty, taxable, gst  (sale invoices and rental invoices together)
+            $add = function ($r) use (&$acc) {
+                $k = (int) $r->iid;
+                $acc[$k] ??= ['name' => $r->name, 'category' => (string) $r->category, 'invoices' => 0, 'qty' => 0, 'taxable' => 0.0, 'gst' => 0.0];
+                $acc[$k]['invoices'] += (int) $r->invoices; $acc[$k]['qty'] += (int) $r->qty; $acc[$k]['taxable'] += (float) $r->taxable; $acc[$k]['gst'] += (float) $r->gst;
+            };
+            $sold = self::salesQuery($f)->join('sale_lines as l', 'l.sale_id', '=', 's.id')->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as ct', 'ct.id', '=', 'i.category_id')
                 ->when($cond !== '', fn ($q) => $q->whereRaw('1 = 1' . $cond, $b))
-                ->groupBy('i.id', 'i.name', 'ct.name')->orderBy('i.name')
-                ->selectRaw("i.name, ct.name as category, count(distinct s.id) as invoices, sum(l.qty) as qty, sum(l.qty * l.price) as taxable,
+                ->groupBy('i.id', 'i.name', 'ct.name')
+                ->selectRaw("i.id as iid, i.name, ct.name as category, count(distinct s.id) as invoices, sum(l.qty) as qty, sum(l.qty * l.price) as taxable,
                     sum(case when s.tax_mode = 'none' then 0 else l.qty * l.price * l.gst_percent / 100 end) as gst")->get();
+            foreach ($sold as $r) {
+                $add($r);
+            }
+            $rent = self::rentalInvoicesQuery($f)->join('rental_lines as l', 'l.rental_id', '=', 's.id')->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as ct', 'ct.id', '=', 'i.category_id')
+                ->when($cond !== '', fn ($q) => $q->whereRaw('1 = 1' . $cond, $b))
+                ->groupBy('i.id', 'i.name', 'ct.name')
+                ->selectRaw("i.id as iid, i.name, ct.name as category, count(distinct s.id) as invoices, sum(l.qty) as qty,
+                    sum(case when l.line_kind = 'rent' then coalesce(l.price, 0) else l.qty * coalesce(l.price, 0) end) as taxable,
+                    sum(case when s.tax_mode = 'none' then 0 else (case when l.line_kind = 'rent' then coalesce(l.price, 0) else l.qty * coalesce(l.price, 0) end) * l.gst_percent / 100 end) as gst")->get();
+            foreach ($rent as $r) {
+                $add($r);
+            }
+            uasort($acc, fn ($x, $y) => strcasecmp($x['name'], $y['name']));
             $tot = ['qty' => 0, 'taxable' => 0.0, 'gst' => 0.0];
             $out = [];
-            foreach ($rows as $r) {
-                $taxable = Tax::r2((float) $r->taxable);
-                $gst = Tax::r2((float) $r->gst);
-                $tot['qty'] += (int) $r->qty; $tot['taxable'] += $taxable; $tot['gst'] += $gst;
-                $out[] = [$r->name, (string) $r->category, (int) $r->invoices, (int) $r->qty, (int) $r->qty > 0 ? Tax::r2($taxable / (int) $r->qty) : 0.0, $taxable, $gst, Tax::r2($taxable + $gst)];
+            foreach ($acc as $r) {
+                $taxable = Tax::r2($r['taxable']);
+                $gst = Tax::r2($r['gst']);
+                $tot['qty'] += $r['qty']; $tot['taxable'] += $taxable; $tot['gst'] += $gst;
+                $out[] = [$r['name'], $r['category'], $r['invoices'], $r['qty'], $r['qty'] > 0 ? Tax::r2($taxable / $r['qty']) : 0.0, $taxable, $gst, Tax::r2($taxable + $gst)];
             }
             return $common + ['name' => 'sales-by-item',
                 'cols' => [['Item', ''], ['Category', ''], ['Invoices', 'n'], ['Qty', 'n'], ['Average price', 'm'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm']],
                 'rows' => $out, 'meta' => [],
                 'summary' => [['Items', (string) count($out)], ['Qty', (string) $tot['qty']], ['Taxable', Tax::money($tot['taxable'])], ['GST', Tax::money($tot['gst'])], ['Total', Tax::money($tot['taxable'] + $tot['gst'])]],
-                'note' => 'One row per item for the dates and filters chosen (item totals, before the invoice round-off).'];
+                'note' => 'One row per item for the dates and filters chosen. Sale invoices and rental invoices are both counted (item totals, before the invoice round-off).'];
         }
 
         $rows = self::salesQuery($f)->orderByRaw('date(s.created_at) desc')->orderByDesc('s.id')
@@ -253,8 +294,7 @@ class Reports
                 (select coalesce(sum(l.qty * l.price), 0) from sale_lines l where l.sale_id = s.id" . $cond . ") as ltaxable,
                 (select coalesce(sum(l.qty * l.price * l.gst_percent / 100), 0) from sale_lines l where l.sale_id = s.id" . $cond . ") as lgst", array_merge($b, $b, $b, $b))->get();
         $filtered = $cond !== '';   // with an item / category chosen the amounts are those of the matching lines only
-        $tot = ['taxable' => 0.0, 'gst' => 0.0, 'total' => 0.0];
-        $out = [];
+        $all = [];   // every invoice, sale and rental: [date, id, type, row]
         foreach ($rows as $r) {
             if ($filtered) {
                 $taxable = Tax::r2((float) $r->ltaxable);
@@ -265,14 +305,65 @@ class Reports
                 $gst = Tax::r2((float) $r->cgst + (float) $r->sgst + (float) $r->igst);
                 $total = (float) $r->total;
             }
-            $tot['taxable'] += $taxable; $tot['gst'] += $gst; $tot['total'] += $total;
-            $out[] = [$r->no, substr((string) $r->created_at, 0, 10), $r->customer, (string) $r->products, (int) $r->qty, $taxable, $gst, $total];
+            $all[] = ['d' => substr((string) $r->created_at, 0, 10), 'id' => (int) $r->id, 'ord' => 1, 'ref' => 's' . $r->id,
+                'row' => [$r->no, 'Sale', substr((string) $r->created_at, 0, 10), $r->customer, (string) $r->products, (int) $r->qty, $taxable, $gst, $total]];
+        }
+        // rental invoices
+        $rrows = self::rentalInvoicesQuery($f)->orderByRaw('date(s.created_at) desc')->orderByDesc('s.id')
+            ->get(['s.id', 's.no', 's.created_at', 's.taxable', 's.cgst', 's.sgst', 's.igst', 's.total', 's.tax_mode', 'c.name as customer']);
+        $rl = [];
+        if ($rrows->count()) {
+            foreach (DB::table('rental_lines as l')->join('items as i', 'i.id', '=', 'l.item_id')->whereIn('l.rental_id', $rrows->pluck('id')->all())
+                ->when($cond !== '', fn ($q) => $q->whereRaw('1 = 1' . $cond, $b))
+                ->orderBy('l.id')->get(['l.rental_id', 'l.line_kind', 'l.qty', 'l.price', 'l.gst_percent', 'i.name']) as $x) {
+                $rl[$x->rental_id][] = $x;
+            }
+        }
+        foreach ($rrows as $r) {
+            $names = [];
+            $qty = 0;
+            $lt = 0.0;
+            $lg = 0.0;
+            foreach ($rl[$r->id] ?? [] as $x) {
+                $names[$x->name] = ($names[$x->name] ?? 0) + (int) $x->qty;
+                $qty += (int) $x->qty;
+                $amt = $x->line_kind === 'rent' ? (float) $x->price : (int) $x->qty * (float) $x->price;
+                $lt += $amt;
+                $lg += $amt * (float) $x->gst_percent / 100;
+            }
+            $products = implode(', ', array_map(fn ($n, $c) => $n . ' x' . $c, array_keys($names), $names));
+            if ($filtered) {
+                if (!$names) {
+                    continue;
+                }
+                $taxable = Tax::r2($lt);
+                $gst = $r->tax_mode === 'none' ? 0.0 : Tax::r2($lg);
+                $total = Tax::r2($taxable + $gst);
+            } else {
+                $taxable = (float) $r->taxable;
+                $gst = Tax::r2((float) $r->cgst + (float) $r->sgst + (float) $r->igst);
+                $total = (float) $r->total;
+            }
+            $all[] = ['d' => substr((string) $r->created_at, 0, 10), 'id' => (int) $r->id, 'ord' => 0, 'ref' => 'r' . $r->id,
+                'row' => [$r->no, 'Rental', substr((string) $r->created_at, 0, 10), $r->customer, $products, $qty, $taxable, $gst, $total]];
+        }
+        usort($all, fn ($x, $y) => strcmp($y['d'], $x['d']) ?: ($y['ord'] <=> $x['ord']) ?: ($y['id'] <=> $x['id']));
+        $tot = ['taxable' => 0.0, 'gst' => 0.0, 'total' => 0.0];
+        $out = [];
+        $meta = [];
+        $nSale = 0;
+        $nRent = 0;
+        foreach ($all as $x) {
+            $tot['taxable'] += $x['row'][6]; $tot['gst'] += $x['row'][7]; $tot['total'] += $x['row'][8];
+            $x['ref'][0] === 's' ? $nSale++ : $nRent++;
+            $out[] = $x['row'];
+            $meta[] = $x['ref'];
         }
         return $common + ['name' => 'sales-register',
-            'cols' => [['Invoice', ''], ['Date', 'd'], ['Customer', ''], ['Products', ''], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm']],
-            'rows' => $out, 'meta' => $rows->pluck('id')->all(),
-            'summary' => [['Invoices', (string) count($out)], ['Taxable', Tax::money($tot['taxable'])], ['GST', Tax::money($tot['gst'])], ['Total', Tax::money($tot['total'])]],
-            'note' => 'Invoices are picked by invoice date. With an item or category chosen, the amounts are those of the matching lines only.'];
+            'cols' => [['Invoice', ''], ['Type', ''], ['Date', 'd'], ['Customer', ''], ['Products', ''], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm']],
+            'rows' => $out, 'meta' => $meta,
+            'summary' => [['Invoices', (string) count($out)], ['Sale', (string) $nSale], ['Rental', (string) $nRent], ['Taxable', Tax::money($tot['taxable'])], ['GST', Tax::money($tot['gst'])], ['Total', Tax::money($tot['total'])]],
+            'note' => 'Sale invoices and rental invoices, picked by invoice date. With an item or category chosen, the amounts are those of the matching lines only.'];
     }
 
     /* ---------- Purchase report ---------- */

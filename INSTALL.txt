@@ -723,3 +723,10 @@ STEP 41zr - "Add by serial number" field
   * Sale, New challan, Edit challan: under the no-barcode item box there is an "Add by serial number" field with a drop-down of the serial numbers in stock. Type or scan a serial and press Enter to add that piece. The tick boxes now show only when an item has 5 or fewer serials. No migration.
 
 STEP 41zs - Serial field list follows the chosen item: with an item chosen only its serials are suggested; with none chosen the list stays empty until something is typed. No migration.
+
+STEP 41zt - Rental invoices in the sales register, RAM 8+8+8, processor old value, serials on count-only purchase lines
+  * Reports > Sales register: rental invoices are now listed with the sale invoices (new "Type" column: Sale / Rental, invoice number opens the invoice). "Item-wise totals" counts both. Filters (dates, customer, item, category, search) apply to both.
+  * Upgrade Assets: every RAM / SSD row has "Add to what is there (8gb + 8gb = 16gb)" or "Replace what is there". RAM defaults to Add, SSD to Replace. Several RAM rows are allowed in one upgrade (8gb + 8gb + 8gb = 24gb). The history shows the new total and what was added.
+  * Upgrade Assets: the Processor row now shows the processor now in the config (for example i5/8th) in the "Now" column, like RAM and SSD.
+  * Edit purchase: on a no-barcode line the "New brand tags" box now shows the serial numbers already written and can add or change them (one per piece; 0, NA, - are ignored). These are the serials the Sale / challan "Add by serial number" field offers. Items bought without serial numbers show none until they are added here.
+  * No migration.

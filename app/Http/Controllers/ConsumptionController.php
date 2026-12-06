@@ -90,7 +90,7 @@ class ConsumptionController extends Controller
         }
         $ups = [];
         foreach ((array) $request->input('ups', []) as $u) {
-            $ups[] = ['part' => (string) ($u['part'] ?? ''), 'item_id' => (int) ($u['item_id'] ?? 0), 'text' => (string) ($u['text'] ?? '')];
+            $ups[] = ['part' => (string) ($u['part'] ?? ''), 'item_id' => (int) ($u['item_id'] ?? 0), 'text' => (string) ($u['text'] ?? ''), 'mode' => (string) ($u['mode'] ?? '')];
         }
         try {
             Moves::createUpgrade(['code' => $code, 'ups' => $ups], $request->user()->id);

@@ -252,7 +252,10 @@ class Purchases
                 // 0. A count-only line made "with barcode" (also when its item is changed to a barcoded one): the old count comes off stock and one barcode is made per piece.
                 if (!$l->barcoded && !empty($new['bc'])) {
                     $tags = $new['tags'] ?? [];
-                    if ($tags && count($tags) !== $qty) {
+                    $was0 = array_values(array_filter(preg_split('/\\s*[,;\\n]+\\s*/', (string) $l->brand_tags), fn ($t) => $t !== ''));
+                    if ($tags && $tags === $was0) {
+                        $tags = array_slice($tags, 0, $qty);   // the serials already written on the line: used for the first pieces, the rest get automatic tags
+                    } elseif ($tags && count($tags) !== $qty) {
                         throw new \RuntimeException('"' . ($names[$itemId] ?? '') . '": to make it a barcoded item enter ' . $qty . ' brand tag' . ($qty === 1 ? '' : 's') . ' in "New brand tags", one for each piece, separated by commas. You entered ' . count($tags) . '.');
                     }
                     // the old count comes off stock; if fewer are counted than the line says (some already sold or never counted), only what is there comes off
@@ -285,6 +288,25 @@ class Purchases
                     $made += $qty;
                     $changes[] = 'line ' . $l->id . ' now with barcode: ' . $qty . ' barcode' . ($qty === 1 ? '' : 's') . ' made';
                     continue;
+                }
+
+                // Serial numbers written (or added later) on a line that stays count-only: kept as the serials of that stock, so a sale or challan can pick them.
+                if (!$l->barcoded && empty($new['bc']) && !empty($new['tags'])) {
+                    $tg = [];
+                    foreach ($new['tags'] as $t) {
+                        $t = mb_substr(trim((string) $t), 0, 60);
+                        if (!Sales::junkSerial($t) && !in_array($t, $tg, true)) {
+                            $tg[] = $t;
+                        }
+                    }
+                    if (count($tg) > $qty) {
+                        throw new \RuntimeException('"' . ($names[$itemId] ?? '') . '": ' . count($tg) . ' serial numbers entered for a quantity of ' . $qty . '.');
+                    }
+                    $was = array_values(array_filter(preg_split('/\s*[,;\n]+\s*/', (string) $l->brand_tags), fn ($t) => $t !== ''));
+                    if ($tg !== $was) {
+                        DB::table('purchase_lines')->where('id', $l->id)->update(['brand_tags' => implode(', ', $tg)]);
+                        $changes[] = 'line ' . $l->id . ' serial numbers: ' . count($tg);
+                    }
                 }
 
                 // 1. A different item.

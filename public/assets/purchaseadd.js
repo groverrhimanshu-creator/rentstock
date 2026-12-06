@@ -51,7 +51,7 @@
         document.querySelectorAll('tr[data-line]').forEach(function (tr) {
             var sel = tr.querySelector('[data-f=bcsel]');
             if (bad || !sel || sel.value !== 'yes') { return; }
-            var q = Math.floor(Number(tr.querySelector('input[name$="[qty]"]').value) || 0), n = tr.querySelector('input[name$="[tags]"]').value.split(/[,;\n]+/).filter(function (x) { return x.trim() !== ''; }).length;
+            var tg = tr.querySelector('input[name$="[tags]"]'), q = Math.floor(Number(tr.querySelector('input[name$="[qty]"]').value) || 0), n = tg.value === (tg.getAttribute('data-orig') || '') ? 0 : tg.value.split(/[,;\n]+/).filter(function (x) { return x.trim() !== ''; }).length;
             if (n !== 0 && n !== q) { bad = 'To make a line "with barcode" enter ' + q + ' brand tag' + (q === 1 ? '' : 's') + ' in the Brand tags box, one for each piece. You entered ' + n + '.'; }
         });
         if (bad) { e.preventDefault(); e.stopImmediatePropagation(); var b = document.getElementById('clienterr'); b.textContent = bad; b.hidden = false; }

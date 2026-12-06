@@ -476,10 +476,6 @@ class Moves
                     $seen['Processor'] = true;
                     $ups[] = ['part' => 'Processor', 'val' => null, 'text' => $text, 'item' => $it, 'label' => $text];
                 } else {
-                    if (isset($seen[$u['part']])) {
-                        throw new RuntimeException('RAM and SSD can each be changed only once in one upgrade.');
-                    }
-                    $seen[$u['part']] = true;
                     if (!$it) {
                         throw new RuntimeException('Choose the new RAM or SSD from stock in every row.');
                     }
@@ -487,7 +483,7 @@ class Moves
                     if (!$p || $p['part'] !== $u['part']) {
                         throw new RuntimeException('That part does not match the type chosen.');
                     }
-                    $ups[] = ['part' => $u['part'], 'val' => $p['val'], 'item' => $it, 'label' => RentMath::valLabel($p['part'], $p['val'], $it->name)];
+                    $ups[] = ['part' => $u['part'], 'val' => $p['val'], 'mode' => (($u['mode'] ?? '') !== '' ? $u['mode'] : ($u['part'] === 'RAM' ? 'add' : 'replace')) === 'add' ? 'add' : 'replace', 'item' => $it, 'label' => RentMath::valLabel($p['part'], $p['val'], $it->name)];
                 }
                 if ($it) {
                     $used[$it->id] = ($used[$it->id] ?? 0) + 1;
@@ -497,7 +493,7 @@ class Moves
                     }
                 }
             }
-            $chain = RentMath::upChain($dv->config, array_map(fn ($u) => ['part' => $u['part'], 'val' => $u['val'], 'text' => $u['text'] ?? ''], $ups));
+            $chain = RentMath::upChain($dv->config, array_map(fn ($u) => ['part' => $u['part'], 'val' => $u['val'], 'text' => $u['text'] ?? '', 'mode' => $u['mode'] ?? null], $ups));
             $now = now();
             $last = 0;
             foreach ($chain as $k => $c) {
@@ -505,6 +501,10 @@ class Moves
                 $partText = RentMath::partLabel($u['part']);
                 $isPart = $u['part'] === 'Part';
                 $from = $isPart ? '' : ($c['old'] !== '' ? $c['old'] : 'old');
+                if (($u['mode'] ?? '') === 'add' && $c['cfg_after'] !== $c['cfg_before']) {
+                    $now_ = RentMath::partOld($c['cfg_after'], $u['part']);   // the total after adding, e.g. 16gb
+                    $u['label'] = $now_ !== '' ? $now_ . ' (added ' . $u['label'] . ')' : $u['label'];
+                }
                 $stockNote = $u['item'] ? ($isPart ? ' (part taken from stock: ' . $u['item']->name . ')' : ' (part taken from stock)') : '';
                 $text = $isPart ? 'Part replaced: ' . $u['label'] . $stockNote : 'Upgraded ' . $partText . ': ' . $from . ' to ' . $u['label'] . $stockNote;
                 $hid = self::history((int) $dv->code, $text, $userId, $now);
