@@ -60,7 +60,7 @@ class PurchaseController extends Controller
                 return ('HSN code must be digits only (10 at most).');
             }
             $bc = ($l['bc'] ?? '') === 'yes' ? true : (($l['bc'] ?? '') === 'no' ? false : null);
-            $tags = array_values(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($l['tags'] ?? ''))), fn ($t) => $t !== ''));
+            $tags = array_values(array_filter(array_map('trim', preg_split('/[,;\n\r]+/', (string) ($l['tags'] ?? ''))), fn ($t) => $t !== ''));
             $tracked = $bc === null ? (bool) DB::table('items')->where('id', $itemId)->value('tracked') : $bc;
             if ($tracked) {
                 $name = (string) DB::table('items')->where('id', $itemId)->value('name');
@@ -68,12 +68,12 @@ class PurchaseController extends Controller
                     return ('Brand tag: ' . $name . ' needs ' . (int) $qty . ' brand tag' . ((int) $qty === 1 ? '' : 's') . ' (one for each piece, separated by commas). You entered ' . count($tags) . '.');
                 }
                 foreach ($tags as $t) {
-                    if (mb_strlen($t) > 60) {
-                        return ('A brand tag can have 60 characters at most.');
+                    if (mb_strlen($t) > 255) {
+                        return ('A brand tag can have 255 characters at most.');
                     }
                 }
             } elseif ($tags) {
-                $tags = array_map(fn ($t) => mb_substr($t, 0, 60), array_slice($tags, 0, 500));   // kept as a note on the line
+                $tags = array_map(fn ($t) => mb_substr($t, 0, 255), array_slice($tags, 0, 20000));   // kept as a note on the line
             }
             $lines[] = [
                 'hsn' => $hsnIn, 'tags' => $tags, 'item_id' => $itemId, 'config' => mb_substr(trim((string) ($l['config'] ?? '')), 0, 150), 'qty' => (int) $qty,
@@ -182,7 +182,7 @@ class PurchaseController extends Controller
             $tags = [];
             foreach ($cells as $c) {
                 foreach (preg_split('/[,;\n\r]+/', $c) as $t) {
-                    $t = mb_substr(trim($t), 0, 60);
+                    $t = mb_substr(trim($t), 0, 255);
                     if ($t !== '') {
                         $tags[$t] = true;
                     }
@@ -226,11 +226,11 @@ class PurchaseController extends Controller
             $q = ctype_digit($g('qty')) && (int) $g('qty') > 0 ? (int) $g('qty') : 1;
             if ($it->tracked) {
                 $groups[$k]['qty']++;                                   // one file row = one piece
-                $groups[$k]['tags'][] = mb_substr($g('tag'), 0, 60);
+                $groups[$k]['tags'][] = mb_substr($g('tag'), 0, 255);
             } else {
                 $groups[$k]['qty'] += $q;
                 if ($g('tag') !== '') {
-                    $groups[$k]['tags'][] = mb_substr($g('tag'), 0, 60);
+                    $groups[$k]['tags'][] = mb_substr($g('tag'), 0, 255);
                 }
             }
             $rows++;
@@ -286,6 +286,13 @@ class PurchaseController extends Controller
         }
         $hit = $q->first(['no']);
         return $hit ? 'Supplier invoice ' . $invNo . ' of this supplier is already entered as purchase ' . $hit->no . '. The same bill cannot be added twice.' : null;
+    }
+
+    /* Live check while typing a purchase: is this supplier invoice number already entered for the same supplier? */
+    public function checkInvoice(Request $request)
+    {
+        $msg = $this->duplicateInvoice((int) $request->query('supplier'), (string) $request->query('inv', ''), (int) $request->query('except', 0));
+        return response()->json(['dup' => $msg !== null, 'msg' => $msg ?? '']);
     }
 
     public function create()
@@ -470,10 +477,11 @@ class PurchaseController extends Controller
             if ($itemId && !DB::table('items')->where('id', $itemId)->exists()) {
                 return $fail('One of the items is not in the Item master.');
             }
-            $tags = array_values(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($l['tags'] ?? ''))), fn ($t) => $t !== ''));
+            // A line kept without barcodes holds its serials as a loose list (commas, spaces or new lines); a barcoded line takes one tag per comma.
+            $tags = array_values(array_filter(array_map('trim', preg_split(($l['bc'] ?? '') === 'yes' ? '/[,;\n\r]+/' : '/[\s,;]+/', (string) ($l['tags'] ?? ''))), fn ($t) => $t !== ''));
             foreach ($tags as $t) {
-                if (mb_strlen($t) > 60) {
-                    return $fail('A brand tag can have 60 characters at most.');
+                if (mb_strlen($t) > 255) {
+                    return $fail('A brand tag can have 255 characters at most.');
                 }
             }
             $lines[(int) $lid] = ['config' => mb_substr(trim((string) ($l['config'] ?? '')), 0, 150), 'rate' => round((float) $rate, 2),

@@ -162,7 +162,7 @@ class SaleController extends Controller
                     return 'Quantity must be a whole number of 1 or more.';
                 }
                 $ser = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($l['serials'] ?? ''))), fn ($t) => $t !== '')));
-                $lines[] = ['code' => null, 'item_id' => $itemId, 'qty' => (int) $qty, 'price' => round((float) $price, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 60), $ser)];
+                $lines[] = ['code' => null, 'item_id' => $itemId, 'qty' => (int) $qty, 'price' => round((float) $price, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 255), $ser)];
             }
         }
         return $lines;

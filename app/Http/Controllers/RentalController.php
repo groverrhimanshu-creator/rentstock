@@ -122,7 +122,7 @@ class RentalController extends Controller
                 return $fail('The same item without a barcode is added twice. Add it once with the full quantity.');
             }
             $ser = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($q['serials'] ?? ''))), fn ($t) => $t !== '')));
-            $qlines[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 60), $ser)];
+            $qlines[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 255), $ser)];
         }
         if (!$lines && !$qlines) {
             return $fail('Add at least one item.');
@@ -314,7 +314,7 @@ class RentalController extends Controller
                         return $fail('The same item without a barcode is added twice. Add it once with the full quantity.');
                     }
                     $ser = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($q['serials'] ?? ''))), fn ($t) => $t !== '')));
-                    $qadd[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 60), $ser)];
+                    $qadd[$item] = ['item_id' => $item, 'qty' => (int) $qty, 'rent' => round((float) $rent, 2), 'serials' => array_map(fn ($t) => mb_substr($t, 0, 255), $ser)];
                 }
                 $remove = array_map('intval', (array) $request->input('remove', []));
                 Rentals::updateChallan($id, $common + ['return_by' => $returnBy, 'rents' => $rents, 'remove' => $remove, 'add' => $add, 'qadd' => array_values($qadd)], $request->user()->id);

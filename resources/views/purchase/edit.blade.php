@@ -8,7 +8,7 @@
     <div class="cd"><h3>Purchase details</h3>
         <div class="fg">
             <label class="f"><span>Supplier</span><select name="supplier_id" id="supplier">@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-state="{{ $s->state_code }}" data-pay="{{ $s->pay_mode }}" @selected((string) old('supplier_id', $p->supplier_id) === (string) $s->id)>{{ $s->name }}</option>@endforeach</select></label>
-            <label class="f"><span>Supplier invoice no</span><input name="inv_no" value="{{ old('inv_no', $p->inv_no) }}" maxlength="60"></label>
+            <label class="f"><span>Supplier invoice no</span><input name="inv_no" data-url="{{ route('purchase.checkinv') }}" data-except="{{ $p->id }}" value="{{ old('inv_no', $p->inv_no) }}" maxlength="60"></label>
             <label class="f"><span>Remark</span><input name="remark" value="{{ old('remark', $p->remark) }}" maxlength="255"></label>
             <label class="f"><span>Invoice date</span><input type="date" name="inv_date" value="{{ old('inv_date', $p->inv_date) }}"></label>
             <label class="f"><span>Type</span><select name="type" id="type">@foreach (['GST', 'Bill of supply'] as $o)<option @selected(old('type', $p->type) === $o)>{{ $o }}</option>@endforeach</select></label>
@@ -48,6 +48,7 @@
 </form>
 <script>window.PEDIT = {!! json_encode(['items' => $items->map(fn ($i) => ['id' => $i->id, 'name' => $i->name, 'tracked' => (bool) $i->tracked, 'hsn' => (string) $i->hsn, 'gst' => (float) $i->gst_percent, 'cat' => (string) $i->cat, 'brand' => (string) $i->brand])->values()->all(), 'companyState' => $companyState], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>
 <script src="{{ \App\Support\Assets::url('assets/purchaseadd.js') }}"></script>
+<script src="{{ \App\Support\Assets::url('assets/invcheck.js') }}"></script>
 <script src="{{ \App\Support\Assets::url('assets/itemsearch.js') }}"></script>
 <script src="{{ \App\Support\Assets::url('assets/purchaseedit.js') }}"></script>
 @endsection

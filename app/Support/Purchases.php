@@ -48,7 +48,7 @@ class Purchases
         $lid = DB::table('purchase_lines')->insertGetId([
             'purchase_id' => $pid, 'item_id' => $item->id, 'config' => $config, 'qty' => $l['qty'], 'rate' => $l['rate'], 'barcoded' => $want,
             'hsn' => ($l['hsn'] ?? '') !== '' ? $l['hsn'] : $item->hsn,
-            'brand_tags' => !$want && !empty($l['tags']) ? mb_substr(implode(', ', $l['tags']), 0, 2000) : null,
+            'brand_tags' => !$want && !empty($l['tags']) ? mb_substr(implode(', ', $l['tags']), 0, 1000000) : null,
         ]);
         if ($want) {
             $codes = Barcodes::allocate((int) $l['qty']);
@@ -252,7 +252,7 @@ class Purchases
                 // 0. A count-only line made "with barcode" (also when its item is changed to a barcoded one): the old count comes off stock and one barcode is made per piece.
                 if (!$l->barcoded && !empty($new['bc'])) {
                     $tags = $new['tags'] ?? [];
-                    $was0 = array_values(array_filter(preg_split('/\\s*[,;\\n]+\\s*/', (string) $l->brand_tags), fn ($t) => $t !== ''));
+                    $was0 = array_values(array_filter(preg_split('/[\\s,;]+/', (string) $l->brand_tags), fn ($t) => $t !== ''));
                     if ($tags && $tags === $was0) {
                         $tags = array_slice($tags, 0, $qty);   // the serials already written on the line: used for the first pieces, the rest get automatic tags
                     } elseif ($tags && count($tags) !== $qty) {
@@ -294,7 +294,7 @@ class Purchases
                 if (!$l->barcoded && empty($new['bc']) && !empty($new['tags'])) {
                     $tg = [];
                     foreach ($new['tags'] as $t) {
-                        $t = mb_substr(trim((string) $t), 0, 60);
+                        $t = mb_substr(trim((string) $t), 0, 255);
                         if (!Sales::junkSerial($t) && !in_array($t, $tg, true)) {
                             $tg[] = $t;
                         }
@@ -302,7 +302,7 @@ class Purchases
                     if (count($tg) > $qty) {
                         throw new \RuntimeException('"' . ($names[$itemId] ?? '') . '": ' . count($tg) . ' serial numbers entered for a quantity of ' . $qty . '.');
                     }
-                    $was = array_values(array_filter(preg_split('/\s*[,;\n]+\s*/', (string) $l->brand_tags), fn ($t) => $t !== ''));
+                    $was = array_values(array_filter(preg_split('/[\s,;]+/', (string) $l->brand_tags), fn ($t) => $t !== ''));
                     if ($tg !== $was) {
                         DB::table('purchase_lines')->where('id', $l->id)->update(['brand_tags' => implode(', ', $tg)]);
                         $changes[] = 'line ' . $l->id . ' serial numbers: ' . count($tg);

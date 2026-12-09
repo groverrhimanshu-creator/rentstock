@@ -7,6 +7,8 @@
 <div class="pg"><h2>Reports</h2>
     <div class="rowx">
         @if ($tab === 4)<a class="ab" href="{{ route('reports.purchase.lines', array_merge(request()->query(), ['tab' => $tab])) }}">Download item details</a>@endif
+        @if ($tab === 3 && ($f['by'] ?? 'bill') === 'bill')<a class="ab" href="{{ route('reports.sales.lines', request()->query()) }}">Download item details</a>@endif
+        @if ($tab === 1)<a class="ab" href="{{ route('reports.onrent.all', request()->query()) }}">Download all item details</a>@endif
         <a class="ab orange" href="{{ route('reports.csv', array_merge(request()->query(), ['tab' => $tab])) }}">Download CSV</a>
     </div>
 </div>
@@ -35,6 +37,9 @@
                 <label class="f"><span>Category</span><input type="search" name="category" value="{{ $f['category'] }}" list="dl-cats" placeholder="Search category, press Enter" maxlength="100" autocomplete="off"></label>
                 <label class="f"><span>Show</span>
                     <select name="by"><option value="bill" @selected($f['by'] === 'bill')>Each invoice</option><option value="item" @selected($f['by'] === 'item')>Item-wise totals</option></select>
+                </label>
+                <label class="f"><span>Type</span>
+                    <select name="kind"><option value="">Sale and rental</option><option value="sale" @selected(($f['kind'] ?? '') === 'sale')>Sale only</option><option value="rental" @selected(($f['kind'] ?? '') === 'rental')>Rental only</option></select>
                 </label>
                 <label class="f"><span>Search invoice / customer</span><input type="search" name="q" value="{{ $f['q'] }}" placeholder="Type to search" maxlength="100"></label>
                 <button class="ab sm solid">Show</button>
@@ -80,7 +85,7 @@
             </details>
         @endif
         @if (!empty($data['summary']))
-            <div class="sumb" style="margin:10px 0">@foreach ($data['summary'] as $x)<div><span>{{ $x[0] }}</span><b>{{ $x[1] }}</b></div>@endforeach</div>
+            <div class="sumb" style="margin:10px 0">@foreach ($data['summary'] as $x)@if (isset($x[2]) && is_array($x[2]))<a class="sumlink @if (($f[key($x[2])] ?? '') === current($x[2])) on @endif" href="{{ route('reports.index', array_merge(request()->except('page', 'kind'), ['tab' => $tab], $x[2])) }}" title="Show these"><span>{{ $x[0] }}</span><b>{{ $x[1] }}</b></a>@else<div><span>{{ $x[0] }}</span><b>{{ $x[1] }}</b></div>@endif @endforeach</div>
         @endif
         <div class="tw"><table class="t">
             <thead><tr>@foreach ($data['cols'] as $c)<th @class(['num' => in_array($c[1], ['n', 'm', 'c'], true)])>{{ $c[0] }}</th>@endforeach</tr></thead>
@@ -99,8 +104,8 @@
                             @else<td class="num">{{ $v }}</td>@endif
                         @elseif ($kind === 'm')<td class="num">{{ Tax::money($v) }}</td>
                         @elseif ($kind === 'd')<td>{{ Docs::d($v) }}</td>
-                        @elseif ($tab === 3 && is_string($id) && $data['cols'][$i][0] === 'Invoice' && \App\Support\Perm::has('sale.view'))<td><a href="{{ $id[0] === 'r' ? route('rental.show', (int) substr($id, 1)) : route('sale.show', (int) substr($id, 1)) }}" title="Open this invoice"><b>{{ $v }}</b></a></td>
-                        @elseif ($tab === 4 && $id && $data['cols'][$i][0] === 'Invoice no' && \App\Support\Perm::has('purchase.view'))<td><a href="{{ route('purchase.show', $id) }}" title="Open this purchase"><b>{{ $v !== '' && $v !== null ? $v : 'Open' }}</b></a></td>
+                        @elseif ($tab === 3 && is_string($id) && $data['cols'][$i][0] === 'Voucher no' && \App\Support\Perm::has('sale.view'))<td><a href="{{ $id[0] === 'r' ? route('rental.show', (int) substr($id, 1)) : route('sale.show', (int) substr($id, 1)) }}" title="Open this invoice"><b>{{ $v }}</b></a></td>
+                        @elseif ($tab === 4 && $id && $data['cols'][$i][0] === 'Voucher no' && \App\Support\Perm::has('purchase.view'))<td><a href="{{ route('purchase.show', $id) }}" title="Open this purchase"><b>{{ $v !== '' && $v !== null ? $v : 'Open' }}</b></a></td>
                         @else<td @class(['bc' => $i === 0 && $data['cols'][0][0] === 'Barcode'])>{{ $v }}</td>@endif
                     @endforeach</tr>
                 @empty

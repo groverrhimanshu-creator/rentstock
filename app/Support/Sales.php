@@ -22,7 +22,7 @@ class Sales
     /* Serial numbers (brand tags) written on the purchases of no-barcode items and not yet sold or out on rent. Returns [item id => [serial, ...]]. */
     public static function serialPool(?array $itemIds = null): array
     {
-        $split = fn ($v) => preg_split('/\s*[,;\n]+\s*/', (string) $v);
+        $split = fn ($v) => preg_split('/[\s,;]+/', (string) $v);
         $q = DB::table('purchase_lines')->where('barcoded', 0)->whereNotNull('brand_tags')->where('brand_tags', '!=', '');
         if ($itemIds !== null) {
             $q->whereIn('item_id', $itemIds);
@@ -135,7 +135,7 @@ class Sales
                         throw new RuntimeException('Serial ' . $t . ' is added twice.');
                     }
                     $taken[$l['item_id'] . '|' . $t] = true;
-                    if (DB::table('sale_lines')->where('item_id', $l['item_id'])->where('serials', 'like', '%' . $t . '%')->get(['serials'])->contains(fn ($x) => in_array($t, preg_split('/\s*[,;\n]+\s*/', (string) $x->serials), true))) {
+                    if (DB::table('sale_lines')->where('item_id', $l['item_id'])->where('serials', 'like', '%' . $t . '%')->get(['serials'])->contains(fn ($x) => in_array($t, preg_split('/[\s,;]+/', (string) $x->serials), true))) {
                         throw new RuntimeException('Serial ' . $t . ' of ' . $nm . ' is already sold.');
                     }
                 }
@@ -240,7 +240,7 @@ class Sales
             $g[$k] ??= ['item_id' => $l->item_id, 'name' => $l->name, 'hsn' => $l->hsn, 'price' => (float) $l->price, 'gst' => (float) $l->gst_percent, 'qty' => 0, 'codes' => [], 'serials' => []];
             $g[$k]['qty'] += $l->qty;
             if (!empty($l->serials)) {
-                $g[$k]['serials'] = array_merge($g[$k]['serials'], preg_split('/\s*[,;\n]+\s*/', (string) $l->serials));
+                $g[$k]['serials'] = array_merge($g[$k]['serials'], preg_split('/[\s,;]+/', (string) $l->serials));
             }
             if ($l->code) {
                 $g[$k]['codes'][] = (int) $l->code;

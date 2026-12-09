@@ -175,10 +175,10 @@ class Reports
             'rent' => number_format((float) $r->rent, 2, '.', ''),
         ])->all();
         $qrows = self::onRentQtyLines($from, $to)->where('r.customer_id', $customerId)->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as c', 'c.id', '=', 'i.category_id')
-            ->orderBy('l.id')->get(['l.qty', 'l.qty_back', 'l.rent', 'l.from_at', 'r.no as challan', 'r.return_by', 'i.name as item', 'c.name as category']);
+            ->orderBy('l.id')->get(['l.qty', 'l.qty_back', 'l.rent', 'l.from_at', 'l.serials', 'r.no as challan', 'r.return_by', 'i.name as item', 'c.name as category']);
         foreach ($qrows as $r) {
             $out[] = [
-                'barcode' => '(no barcode) x' . ((int) $r->qty - (int) $r->qty_back), 'item' => $r->item, 'category' => (string) $r->category, 'tag' => '', 'config' => '',
+                'barcode' => '(no barcode) x' . ((int) $r->qty - (int) $r->qty_back), 'item' => $r->item, 'category' => (string) $r->category, 'tag' => trim(implode(', ', array_filter(preg_split('/[\s,;]+/', (string) ($r->serials ?? ''))))), 'config' => '',
                 'challan' => (string) $r->challan, 'since' => Docs::d($r->from_at), 'due' => $r->return_by ? Docs::d($r->return_by) : 'Long term',
                 'rent' => number_format((float) $r->rent * ((int) $r->qty - (int) $r->qty_back), 2, '.', ''),
             ];
@@ -235,7 +235,7 @@ class Reports
     {
         return ['from' => $from, 'to' => $to, 'customer' => !empty($f['customer']) ? (int) $f['customer'] : '',
             'item' => trim((string) ($f['item'] ?? '')), 'category' => trim((string) ($f['category'] ?? '')),
-            'q' => trim((string) ($f['q'] ?? '')), 'by' => (($f['by'] ?? '') === 'item') ? 'item' : 'bill'];
+            'q' => trim((string) ($f['q'] ?? '')), 'by' => (($f['by'] ?? '') === 'item') ? 'item' : 'bill', 'kind' => in_array($f['kind'] ?? '', ['sale', 'rental'], true) ? $f['kind'] : ''];
     }
 
     /* One row per sale invoice, or (by=item) one row per item. Dates are the invoice dates; the default is last month, like the other reports. */
@@ -294,6 +294,10 @@ class Reports
                 (select coalesce(sum(l.qty * l.price), 0) from sale_lines l where l.sale_id = s.id" . $cond . ") as ltaxable,
                 (select coalesce(sum(l.qty * l.price * l.gst_percent / 100), 0) from sale_lines l where l.sale_id = s.id" . $cond . ") as lgst", array_merge($b, $b, $b, $b))->get();
         $filtered = $cond !== '';   // with an item / category chosen the amounts are those of the matching lines only
+        $kind = in_array($f['kind'] ?? '', ['sale', 'rental'], true) ? $f['kind'] : '';
+        if ($kind === 'rental') {
+            $rows = collect();
+        }
         $all = [];   // every invoice, sale and rental: [date, id, type, row]
         foreach ($rows as $r) {
             if ($filtered) {
@@ -309,7 +313,7 @@ class Reports
                 'row' => [$r->no, 'Sale', substr((string) $r->created_at, 0, 10), $r->customer, (string) $r->products, (int) $r->qty, $taxable, $gst, $total]];
         }
         // rental invoices
-        $rrows = self::rentalInvoicesQuery($f)->orderByRaw('date(s.created_at) desc')->orderByDesc('s.id')
+        $rrows = $kind === 'sale' ? collect() : self::rentalInvoicesQuery($f)->orderByRaw('date(s.created_at) desc')->orderByDesc('s.id')
             ->get(['s.id', 's.no', 's.created_at', 's.taxable', 's.cgst', 's.sgst', 's.igst', 's.total', 's.tax_mode', 'c.name as customer']);
         $rl = [];
         if ($rrows->count()) {
@@ -360,10 +364,44 @@ class Reports
             $meta[] = $x['ref'];
         }
         return $common + ['name' => 'sales-register',
-            'cols' => [['Invoice', ''], ['Type', ''], ['Date', 'd'], ['Customer', ''], ['Products', ''], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm']],
+            'cols' => [['Voucher no', ''], ['Type', ''], ['Date', 'd'], ['Customer', ''], ['Products', ''], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm']],
             'rows' => $out, 'meta' => $meta,
-            'summary' => [['Invoices', (string) count($out)], ['Sale', (string) $nSale], ['Rental', (string) $nRent], ['Taxable', Tax::money($tot['taxable'])], ['GST', Tax::money($tot['gst'])], ['Total', Tax::money($tot['total'])]],
+            'summary' => [['Invoices', (string) count($out), ['kind' => '']], ['Sale', (string) $nSale, ['kind' => 'sale']], ['Rental', (string) $nRent, ['kind' => 'rental']], ['Taxable', Tax::money($tot['taxable'])], ['GST', Tax::money($tot['gst'])], ['Total', Tax::money($tot['total'])]],
             'note' => 'Sale invoices and rental invoices, picked by invoice date. With an item or category chosen, the amounts are those of the matching lines only.'];
+    }
+
+    /* Every line of every invoice the sales register shows (same filters): sale and rental invoices, one row per line, with barcode / serials. */
+    public static function salesDetail(array $f): array
+    {
+        $kind = in_array($f['kind'] ?? '', ['sale', 'rental'], true) ? $f['kind'] : '';
+        [$cond, $b] = self::lineFilter($f, 'l');
+        $prefix = Barcodes::prefix();
+        $out = [];
+        $ser = fn ($v) => trim(implode(', ', array_filter(preg_split('/[\s,;]+/', (string) $v))));
+        if ($kind !== 'rental') {
+            $rows = self::salesQuery($f)->join('sale_lines as l', 'l.sale_id', '=', 's.id')->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as ct', 'ct.id', '=', 'i.category_id')
+                ->leftJoin('devices as d', 'd.code', '=', 'l.code')->when($cond !== '', fn ($q) => $q->whereRaw('1 = 1' . $cond, $b))
+                ->orderBy('s.created_at')->orderBy('s.id')->orderBy('l.id')
+                ->get(['s.no', 's.created_at', 's.tax_mode', 'c.name as customer', 'i.name as item', 'ct.name as category', 'l.code', 'l.qty', 'l.price', 'l.gst_percent', 'l.serials', 'd.brand_tag', 'd.config']);
+            foreach ($rows as $r) {
+                $amt = Tax::r2((float) $r->qty * (float) $r->price);
+                $out[] = [(string) $r->no, 'Sale', substr((string) $r->created_at, 0, 10), (string) $r->customer, $r->item, (string) $r->category, $r->code ? $prefix . $r->code : 'No barcode',
+                    $r->code ? (string) $r->brand_tag : $ser($r->serials), (string) ($r->config ?? ''), (int) $r->qty, (float) $r->price, $amt, $r->tax_mode === 'none' ? 0.0 : Tax::r2($amt * (float) $r->gst_percent / 100)];
+            }
+        }
+        if ($kind !== 'sale') {
+            $rows = self::rentalInvoicesQuery($f)->join('rental_lines as l', 'l.rental_id', '=', 's.id')->join('items as i', 'i.id', '=', 'l.item_id')->leftJoin('categories as ct', 'ct.id', '=', 'i.category_id')
+                ->leftJoin('devices as d', 'd.code', '=', 'l.code')->when($cond !== '', fn ($q) => $q->whereRaw('1 = 1' . $cond, $b))
+                ->orderBy('s.created_at')->orderBy('s.id')->orderBy('l.id')
+                ->get(['s.no', 's.created_at', 's.tax_mode', 'c.name as customer', 'i.name as item', 'ct.name as category', 'l.code', 'l.qty', 'l.line_kind', 'l.price', 'l.gst_percent', 'l.serials', 'd.brand_tag', 'd.config']);
+            foreach ($rows as $r) {
+                $amt = Tax::r2($r->line_kind === 'rent' ? (float) $r->price : (int) $r->qty * (float) $r->price);
+                $out[] = [(string) $r->no, 'Rental', substr((string) $r->created_at, 0, 10), (string) $r->customer, $r->item, (string) $r->category, $r->code ? $prefix . $r->code : 'No barcode',
+                    $r->code ? (string) $r->brand_tag : $ser($r->serials), (string) ($r->config ?? ''), (int) $r->qty, $r->line_kind === 'rent' ? (float) $r->price : (float) $r->price, $amt, $r->tax_mode === 'none' ? 0.0 : Tax::r2($amt * (float) $r->gst_percent / 100)];
+            }
+        }
+        usort($out, fn ($x, $y) => strcmp($x[2], $y[2]) ?: strcmp($x[0], $y[0]));
+        return $out;
     }
 
     /* ---------- Purchase report ---------- */
@@ -502,7 +540,7 @@ class Reports
         [$c2, $b2] = self::lineFilter($f, 'l2');
         [$c1, $b1] = self::lineFilter($f, 'l');
         $rows = self::purchaseQuery($f)->orderByRaw('coalesce(p.inv_date, date(p.created_at)) desc')->orderByDesc('p.id')
-            ->selectRaw("p.id, p.supplier_id, p.inv_no, coalesce(p.inv_date, date(p.created_at)) as idate, p.created_at, p.type, p.pay_mode, s.name as supplier, st.name as store,
+            ->selectRaw("p.id, p.no, p.supplier_id, p.inv_no, coalesce(p.inv_date, date(p.created_at)) as idate, p.created_at, p.type, p.pay_mode, s.name as supplier, st.name as store,
                 (select group_concat(concat(i2.name, ' x', l2.qty) order by l2.id separator ', ') from purchase_lines l2 join items i2 on i2.id = l2.item_id where l2.purchase_id = p.id" . $c2 . ") as products,
                 (select count(*) from purchase_lines l where l.purchase_id = p.id" . $c1 . ") as nlines,
                 (select coalesce(sum(l.qty), 0) from purchase_lines l where l.purchase_id = p.id" . $c1 . ") as qty,
@@ -516,14 +554,14 @@ class Reports
             $gst = $r->type === 'GST' ? Tax::r2((float) $r->gst) : 0.0;   // "Bill of supply" has no GST
             $tot['taxable'] += $taxable;
             $tot['gst'] += $gst;
-            $out[] = [$r->idate, $r->inv_no, $r->supplier, $r->type, $r->pay_mode, (string) $r->store, (string) $r->products, (int) $r->nlines, (int) $r->qty, $taxable, $gst, Tax::r2($taxable + $gst), $dues['bill'][$r->id]['paid'] ?? 0.0, Tax::r2(($dues['bill'][$r->id]['total'] ?? 0.0) - ($dues['bill'][$r->id]['paid'] ?? 0.0)), substr((string) $r->created_at, 0, 10)];
+            $out[] = [$r->idate, $r->no, $r->inv_no, $r->supplier, $r->type, $r->pay_mode, (string) $r->store, (string) $r->products, (int) $r->nlines, (int) $r->qty, $taxable, $gst, Tax::r2($taxable + $gst), $dues['bill'][$r->id]['paid'] ?? 0.0, Tax::r2(($dues['bill'][$r->id]['total'] ?? 0.0) - ($dues['bill'][$r->id]['paid'] ?? 0.0)), substr((string) $r->created_at, 0, 10)];
             $tot['paid'] += $dues['bill'][$r->id]['paid'] ?? 0.0;
             $tot['due'] += ($dues['bill'][$r->id]['total'] ?? 0.0) - ($dues['bill'][$r->id]['paid'] ?? 0.0);
         }
         $supSel = !empty($f['supplier']) ? (int) $f['supplier'] : 0;
         $pays = $supSel ? DB::table('purchase_payments')->where('supplier_id', $supSel)->orderByDesc('paid_on')->orderByDesc('id')->get() : collect();
         return ['name' => 'purchase-report',
-            'cols' => [['Invoice date', 'd'], ['Invoice no', ''], ['Supplier', ''], ['Type', ''], ['Payment', ''], ['Store', ''], ['Products', ''], ['Items', 'c'], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm'], ['Paid', 'm'], ['Balance', 'm'], ['Entered on', 'd']],
+            'cols' => [['Invoice date', 'd'], ['Voucher no', ''], ['Invoice no', ''], ['Supplier', ''], ['Type', ''], ['Payment', ''], ['Store', ''], ['Products', ''], ['Items', 'c'], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm'], ['Paid', 'm'], ['Balance', 'm'], ['Entered on', 'd']],
             'rows' => $out, 'meta' => $rows->pluck('id')->all(),
             'suppliers' => DB::table('suppliers')->orderBy('name')->get(['id', 'name']),
             'items' => DB::table('items')->orderBy('name')->get(['id', 'name']), 'categories' => DB::table('categories')->orderBy('name')->get(['id', 'name']),
@@ -543,7 +581,7 @@ class Reports
             ->join('items as i', 'i.id', '=', 'l.item_id')->whereIn('l.purchase_id', $ids)
             ->when(self::lineFilter($f, 'l')[0] !== '', fn ($q) => $q->whereRaw('1 = 1' . self::lineFilter($f, 'l')[0], self::lineFilter($f, 'l')[1]))
             ->orderBy('p.id')->orderBy('l.id')
-            ->get(['l.id', 'l.purchase_id', 'l.config', 'l.qty', 'l.rate', 'l.barcoded', 'l.hsn', 'l.brand_tags', 'i.name as item', 'i.hsn as item_hsn', 'i.gst_percent', 'p.inv_no', 'p.inv_date', 'p.created_at', 'p.type', 's.name as supplier']);
+            ->get(['l.id', 'l.purchase_id', 'l.config', 'l.qty', 'l.rate', 'l.barcoded', 'l.hsn', 'l.brand_tags', 'i.name as item', 'i.hsn as item_hsn', 'i.gst_percent', 'p.no', 'p.inv_no', 'p.inv_date', 'p.created_at', 'p.type', 's.name as supplier']);
         $codes = DB::table('devices')->whereIn('purchase_id', $ids)->orderBy('code')->get(['purchase_line_id', 'code'])->groupBy('purchase_line_id');
         $tagRows = DB::table('devices')->whereIn('purchase_id', $ids)->orderBy('code')->get(['purchase_line_id', 'brand_tag'])->groupBy('purchase_line_id');
         $out = [];
@@ -551,12 +589,13 @@ class Reports
             $c = $codes[$l->id] ?? null;
             $amount = Tax::r2((float) $l->qty * (float) $l->rate);
             $out[] = [
-                'purchase_id' => (int) $l->purchase_id,
+                'purchase_id' => (int) $l->purchase_id, 'no' => (string) $l->no,
                 'date' => Docs::d($l->inv_date ?: substr((string) $l->created_at, 0, 10)), 'inv_no' => $l->inv_no, 'supplier' => $l->supplier,
                 'item' => $l->item, 'config' => (string) $l->config, 'qty' => (int) $l->qty, 'rate' => number_format((float) $l->rate, 2, '.', ''),
                 'amount' => number_format($amount, 2, '.', ''), 'gst' => $l->type === 'GST' ? number_format(Tax::r2($amount * (float) $l->gst_percent / 100), 2, '.', '') : '0.00',
                 'kind' => $l->barcoded ? 'Barcoded' : 'By quantity', 'hsn' => (string) ($l->hsn ?: $l->item_hsn),
                 'tags' => isset($tagRows[$l->id]) ? $tagRows[$l->id]->pluck('brand_tag')->filter()->implode(', ') : (string) ($l->brand_tags ?? ''),
+                'barcodes_all' => $c ? $c->pluck('code')->map(fn ($x) => Barcodes::prefix() . (int) $x)->implode(', ') : '',
                 'barcodes' => $c ? Barcodes::compact($c->pluck('code')->map(fn ($x) => (int) $x)->all()) : '',
             ];
         }
@@ -621,6 +660,25 @@ class Reports
                 $out['matches'] = $m->map(fn ($r) => ['code' => $r->code, 'bc' => $prefix . $r->code, 'model' => $r->model, 'tag' => (string) $r->brand_tag, 'status' => Stock::STATUS[$r->status][0] ?? $r->status])->all();
                 return $out;
             }
+        }
+        if (!$dev && $code) {
+            // The piece is not in stock any more (or was never saved as a piece): look for the number on the documents that still point to it.
+            $docs = [];
+            foreach ([['sale_lines', 'sale_id', 'sales', 'Sale', 'sale.show'], ['rental_lines', 'rental_id', 'rentals', 'Rental', 'rental.show'], ['return_lines', 'return_id', 'returns', 'Return', 'return.show']] as [$lt, $fk, $dt, $label, $rt]) {
+                try {
+                    foreach (DB::table($lt . ' as l')->join($dt . ' as h', 'h.id', '=', 'l.' . $fk)->where('l.code', $code)->limit(10)->get(['h.id', 'h.no']) as $h) {
+                        $docs[] = $label . ' ' . $h->no;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+            $pl = DB::table('purchase_lines as pl')->join('purchases as p', 'p.id', '=', 'pl.purchase_id')->where('pl.brand_tags', 'like', '%' . $prefix . $code . '%')->limit(5)->get(['p.no']);
+            foreach ($pl as $h) {
+                $docs[] = 'Purchase ' . $h->no . ' (written in its tags)';
+            }
+            $out['msg'] = $prefix . $code . ' is not in the stock list as a piece' . ($docs ? ', but it is mentioned in: ' . implode(', ', $docs) . '.' : '. No document uses this number. It may have been reserved when a barcode sheet was printed, but the piece was never saved, or the piece was deleted.')
+                . ' Pieces appear in this report only when they exist in the stock list (made by a purchase with barcode, or a stock entry).';
+            return $out;
         }
         if (!$dev) {
             $out['msg'] = 'No piece found for "' . $q . '". Type a barcode such as ' . $prefix . '600001, or a brand / service tag.';

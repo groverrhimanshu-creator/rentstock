@@ -114,11 +114,47 @@ class ReportController extends Controller
         return response()->streamDownload(function () use ($lines) {
             $h = fopen('php://output', 'w');
             fwrite($h, "\xEF\xBB\xBF");
-            fputcsv($h, ['Invoice date', 'Invoice no', 'Supplier', 'Item', 'Config', 'HSN', 'Qty', 'Rate', 'Amount', 'GST', 'Kind', 'Barcodes made', 'Brand tags'], ',', '"', '');
+            fputcsv($h, ['Invoice date', 'Voucher no', 'Invoice no', 'Supplier', 'Item', 'Config', 'HSN', 'Qty', 'Rate', 'Amount', 'GST', 'Kind', 'Barcodes made', 'Brand tags / serials'], ',', '"', '');
             foreach ($lines as $l) {
-                fputcsv($h, [$l['date'], $l['inv_no'], $l['supplier'], $l['item'], $l['config'], $l['hsn'], $l['qty'], $l['rate'], $l['amount'], $l['gst'], $l['kind'], $l['barcodes'], $l['tags']], ',', '"', '');
+                fputcsv($h, [$l['date'], $l['no'], $l['inv_no'], $l['supplier'], $l['item'], $l['config'], $l['hsn'], $l['qty'], $l['rate'], $l['amount'], $l['gst'], $l['kind'], $l['barcodes_all'] ?: $l['barcodes'], $l['tags']], ',', '"', '');
             }
             fclose($h);
         }, 'purchase-report-lines-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /* Sales register, line by line: every sale and rental invoice line with its barcode or serial numbers. */
+    public function salesLinesCsv(Request $request)
+    {
+        $rows = Reports::salesDetail($request->query());
+        return response()->streamDownload(function () use ($rows) {
+            $h = fopen('php://output', 'w');
+            fwrite($h, "\xEF\xBB\xBF");
+            fputcsv($h, ['Voucher no', 'Type', 'Date', 'Customer', 'Item', 'Category', 'Barcode', 'Brand tag / serial', 'Config', 'Qty', 'Price', 'Amount', 'GST'], ',', '"', '');
+            foreach ($rows as $r) {
+                $r[2] = \App\Support\Docs::d($r[2]);
+                fputcsv($h, $r, ',', '"', '');
+            }
+            fclose($h);
+        }, 'sales-lines-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /* On rent: every item of every customer (same search / date as the report), including items without barcode with their serials. */
+    public function onRentAllExport(Request $request)
+    {
+        $data = Reports::data(1, $request->query());
+        $ids = array_values(array_filter($data['meta'] ?? []));
+        $q = $request->query();
+        return response()->streamDownload(function () use ($ids, $q) {
+            $h = fopen('php://output', 'w');
+            fwrite($h, "\xEF\xBB\xBF");
+            fputcsv($h, ['Customer', 'Barcode', 'Item', 'Category', 'Brand tag / serial', 'Config', 'Challan', 'On rent since', 'Return by', 'Rent'], ',', '"', '');
+            foreach ($ids as $id) {
+                [$name, $items] = Reports::onRentItems((int) $id, $q);
+                foreach ($items as $i) {
+                    fputcsv($h, [$name, $i['barcode'], $i['item'], $i['category'], $i['tag'], $i['config'], $i['challan'], $i['since'], $i['due'], $i['rent']], ',', '"', '');
+                }
+            }
+            fclose($h);
+        }, 'on-rent-all-items-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }

@@ -139,8 +139,8 @@ class StockController extends Controller
         if ($tag === '') {
             return $fail('Please fill in Brand tag.');
         }
-        if (mb_strlen($tag) > 60 || mb_strlen($config) > 255) {
-            return $fail('Brand tag can have 60 characters and Config 255 at most.');
+        if (mb_strlen($tag) > 255 || mb_strlen($config) > 255) {
+            return $fail('Brand tag can have 255 characters and Config 255 at most.');
         }
         if ($storeId && !DB::table('stores')->where('id', $storeId)->exists()) {
             return $fail('Please choose a store.');

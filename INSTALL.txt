@@ -732,3 +732,14 @@ STEP 41zt - Rental invoices in the sales register, RAM 8+8+8, processor old valu
   * No migration.
 
 STEP 41zu - Choosing a no-barcode item no longer adds it. Choose the item first; its serial numbers are listed below (all of them, filtered as you type in "Add by serial number"); type a serial and press Enter to add that piece (with an item chosen only its serials are searched). For items without serials use Qty + Add. Sale, New challan, Edit challan. No migration.
+
+
+STEP 41zv (Dec 9)
+- NEW MIGRATION 2026_12_09_000032 (run: php artisan migrate --force): brand tag / serial columns widened (devices.brand_tag 255, purchase_lines.brand_tags, sale_lines.serials, rental_lines.serials = mediumText).
+- Brand tags: up to 255 characters each, and no more ~136-tag cap per purchase line (was a 2000-character cap).
+- Edit purchase: lines kept without barcode read their serials as a loose list (commas, spaces, new lines), so old purchases (e.g. 20, 50) save again.
+- Supplier invoice no: checked live while typing (same supplier) on new and edit purchase; the check on Save stays.
+- Voucher no shown in the purchase report (first column, link), sales register, purchase / sale / rental lists and the downloads.
+- Sales register: Invoices / Sale / Rental cards are clickable (filter) and there is a Type filter.
+- Downloads: sales register "Download item details" (every line with barcode / serials), on-rent "Download all item details" (incl. items without barcode), purchase item details now has voucher no, every barcode and every serial.
+- Barcode history: a number that is not a piece in stock now explains where else it is mentioned.

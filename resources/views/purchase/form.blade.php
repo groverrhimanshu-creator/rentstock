@@ -8,7 +8,7 @@
     <div class="cd"><h3>Purchase details</h3>
         <div class="fg">
             <label class="f"><span>Supplier</span><select name="supplier_id" id="supplier"><option value="">Select</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-state="{{ $s->state_code }}" data-pay="{{ $s->pay_mode }}" @selected((string) old('supplier_id') === (string) $s->id)>{{ $s->name }}</option>@endforeach</select></label>
-            <label class="f"><span>Supplier invoice no</span><input name="inv_no" value="{{ old('inv_no') }}" maxlength="60"></label>
+            <label class="f"><span>Supplier invoice no</span><input name="inv_no" data-url="{{ route('purchase.checkinv') }}" data-except="0" value="{{ old('inv_no') }}" maxlength="60"></label>
             <label class="f"><span>Remark</span><input name="remark" value="{{ old('remark') }}" maxlength="255"></label>
             <label class="f"><span>Invoice date</span><input type="date" name="inv_date" value="{{ old('inv_date') }}"></label>
             <label class="f"><span>Type</span><select name="type" id="type">@foreach (['GST', 'Bill of supply'] as $o)<option @selected(old('type', 'GST') === $o)>{{ $o }}</option>@endforeach</select></label>
@@ -57,6 +57,7 @@
     ];
 @endphp
 <script>window.PURCHASE = {!! json_encode($pdata, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>
+<script src="{{ \App\Support\Assets::url('assets/invcheck.js') }}"></script>
 <script src="{{ \App\Support\Assets::url('assets/itemsearch.js') }}"></script>
 <script src="{{ \App\Support\Assets::url('assets/purchase.js') }}"></script>
 <script>document.getElementById('pf').addEventListener('submit', function (e) { var b = document.getElementById('savebtn'); if (b.dataset.sent) { e.preventDefault(); return; } setTimeout(function () { if (!e.defaultPrevented) { b.dataset.sent = 1; b.disabled = true; b.textContent = 'Saving...'; } }, 0); });</script>

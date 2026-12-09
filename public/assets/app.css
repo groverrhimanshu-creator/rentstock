@@ -283,3 +283,7 @@ a.kc{color:inherit}
 .tkp-go{display:flex;gap:6px}
 .tkr .tka{flex:1 1 100%;justify-content:flex-end}
 @media (min-width:760px){.tkr .tka{flex:0 1 auto}.tkr .tka:has(.tkp:not([hidden])){flex:1 1 100%}}
+.sumb a.sumlink{display:block;border:1px solid var(--a-line);border-radius:5px;padding:8px 12px;text-decoration:none;color:inherit;cursor:pointer}
+.sumb a.sumlink:hover,.sumb a.sumlink.on{border-color:var(--a-strong,#333);box-shadow:0 0 0 1px var(--a-strong,#333) inset}
+.sumb a.sumlink b{display:block;font:600 18px var(--f-body);color:var(--a-strong)}
+.sumb a.sumlink span{font-size:11.5px;color:var(--a-muted);text-transform:uppercase;letter-spacing:.04em;cursor:pointer}

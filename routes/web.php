@@ -111,6 +111,7 @@ Route::middleware(['auth', 'role'])->group(function () {
             Route::post('/purchase/import-rows', [PurchaseController::class, 'importRows'])->name('purchase.import');
             Route::post('/purchase/quick-item', [PurchaseController::class, 'quickItem'])->name('purchase.quick-item');
         });
+        Route::get('/purchase/check-invoice', [PurchaseController::class, 'checkInvoice'])->middleware('perm:purchase.create|purchase.edit')->name('purchase.checkinv');
         Route::get('/purchase/{id}', [PurchaseController::class, 'show'])->whereNumber('id')->middleware('perm:purchase.view')->name('purchase.show');
         Route::get('/purchase/{id}/invoice', [PurchaseController::class, 'invoice'])->whereNumber('id')->middleware('perm:purchase.view')->name('purchase.invoice');
         Route::get('/purchase/{id}/edit', [PurchaseController::class, 'edit'])->whereNumber('id')->middleware('perm:purchase.edit')->name('purchase.edit');
@@ -206,6 +207,8 @@ Route::middleware(['auth', 'role'])->group(function () {
             Route::post('/reports/purchase-pay', [ReportController::class, 'payStore'])->middleware('perm:purchase.edit')->name('reports.purchase.pay');
             Route::delete('/reports/purchase-pay/{id}', [ReportController::class, 'payDestroy'])->whereNumber('id')->middleware('perm:purchase.edit')->name('reports.purchase.pay.del');
             Route::get('/reports/purchase-lines/csv', [ReportController::class, 'purchaseLinesCsv'])->name('reports.purchase.lines');
+            Route::get('/reports/sales-lines/csv', [ReportController::class, 'salesLinesCsv'])->name('reports.sales.lines');
+            Route::get('/reports/onrent-all/csv', [ReportController::class, 'onRentAllExport'])->name('reports.onrent.all');
         });
 
         // Masters (brand, category, unit, store, customer, supplier, item, bank)

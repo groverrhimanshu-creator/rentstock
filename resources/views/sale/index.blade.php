@@ -6,7 +6,7 @@
 <div class="cd">
     @include('partials.list-controls')
     <div class="tw"><table class="t">
-        <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th class="num">Items</th><th class="num">Amount</th>@if ($rowact)<th></th>@endif</tr></thead>
+        <thead><tr><th>Voucher no</th><th>Date</th><th>Customer</th><th class="num">Items</th><th class="num">Amount</th>@if ($rowact)<th></th>@endif</tr></thead>
         <tbody>
             @forelse ($rows as $r)
                 <tr class="clk" data-href="{{ route('sale.show', $r->id) }}"><td>{{ $r->no }}</td><td>{{ \Carbon\Carbon::parse($r->created_at)->format('d/m/Y') }}</td><td>{{ $r->customer }}</td><td class="num">{{ $r->items }}</td><td class="num">{{ \App\Support\Tax::money($r->total) }}</td>
