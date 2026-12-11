@@ -41,6 +41,9 @@
                 <label class="f"><span>Type</span>
                     <select name="kind"><option value="">Sale and rental</option><option value="sale" @selected(($f['kind'] ?? '') === 'sale')>Sale only</option><option value="rental" @selected(($f['kind'] ?? '') === 'rental')>Rental only</option></select>
                 </label>
+                <label class="f"><span>Payment</span>
+                    <select name="due"><option value="">All invoices</option><option value="1" @selected(($f['due'] ?? '') === '1')>Only with due balance</option></select>
+                </label>
                 <label class="f"><span>Search invoice / customer</span><input type="search" name="q" value="{{ $f['q'] }}" placeholder="Type to search" maxlength="100"></label>
                 <button class="ab sm solid">Show</button>
                 <a class="ab sm" href="{{ route('reports.index', ['tab' => 3]) }}">Reset</a>
@@ -85,7 +88,7 @@
             </details>
         @endif
         @if (!empty($data['summary']))
-            <div class="sumb" style="margin:10px 0">@foreach ($data['summary'] as $x)@if (isset($x[2]) && is_array($x[2]))<a class="sumlink @if (($f[key($x[2])] ?? '') === current($x[2])) on @endif" href="{{ route('reports.index', array_merge(request()->except('page', 'kind'), ['tab' => $tab], $x[2])) }}" title="Show these"><span>{{ $x[0] }}</span><b>{{ $x[1] }}</b></a>@else<div><span>{{ $x[0] }}</span><b>{{ $x[1] }}</b></div>@endif @endforeach</div>
+            <div class="sumb" style="margin:10px 0">@foreach ($data['summary'] as $x)@if (isset($x[2]) && is_array($x[2]))<a class="sumlink @if (($f[key($x[2])] ?? '') === current($x[2])) on @endif" href="{{ route('reports.index', array_merge(request()->except('page', 'kind', 'due'), ['tab' => $tab], $x[2])) }}" title="Show these"><span>{{ $x[0] }}</span><b>{{ $x[1] }}</b></a>@else<div><span>{{ $x[0] }}</span><b>{{ $x[1] }}</b></div>@endif @endforeach</div>
         @endif
         <div class="tw"><table class="t">
             <thead><tr>@foreach ($data['cols'] as $c)<th @class(['num' => in_array($c[1], ['n', 'm', 'c'], true)])>{{ $c[0] }}</th>@endforeach</tr></thead>

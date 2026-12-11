@@ -251,6 +251,7 @@ class SaleController extends Controller
             's' => $s,
             'lines' => DB::table('sale_lines as l')->join('items as i', 'i.id', '=', 'l.item_id')->where('l.sale_id', $id)->orderBy('l.id')->get(['l.*', 'i.name']),
             'customers' => DB::table('customers')->orderBy('name')->get(['id', 'name', 'state_code']),
+            'qtyItems' => DB::table('items')->where('tracked', 0)->orderBy('name')->get(['id', 'name']),
             'companyState' => (string) DB::table('company_profile')->where('id', 1)->value('state_code'),
         ]);
     }
@@ -270,9 +271,54 @@ class SaleController extends Controller
             }
             $prices[(int) $lid] = round((float) $price, 2);
         }
+        $qtys = [];
+        foreach ((array) $request->input('qtys', []) as $lid => $q) {
+            if ((string) $q === '' || !ctype_digit((string) $q) || (int) $q < 1 || (int) $q > 100000) {
+                return $fail('Quantity must be a whole number of 1 or more.');
+            }
+            $qtys[(int) $lid] = (int) $q;
+        }
+        $lser = [];
+        foreach ((array) $request->input('serials', []) as $lid => $v) {
+            $lser[(int) $lid] = array_values(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $v)), fn ($t) => $t !== ''));
+        }
+        // Items added while editing: a barcode, or an item with a quantity (and serial numbers if wanted).
+        $add = [];
+        $seenCodes = [];
+        foreach ((array) $request->input('add', []) as $row) {
+            $bc = trim((string) ($row['bc'] ?? ''));
+            $item = (int) ($row['item_id'] ?? 0);
+            $price = (string) ($row['price'] ?? '');
+            if ($bc === '' && !$item) {
+                continue;   // an empty row
+            }
+            if ($price === '' || !is_numeric($price) || (float) $price < 0) {
+                return $fail('Every added item needs a price (zero or more).');
+            }
+            if ($bc !== '') {
+                $code = Barcodes::parse($bc);
+                $itemId = $code ? (int) DB::table('devices')->where('code', $code)->value('item_id') : 0;
+                if (!$itemId) {
+                    return $fail('Barcode ' . $bc . ' is not in the system.');
+                }
+                if (isset($seenCodes[$code])) {
+                    return $fail('The same barcode is added twice.');
+                }
+                $seenCodes[$code] = true;
+                $add[] = ['code' => $code, 'item_id' => $itemId, 'qty' => 1, 'price' => round((float) $price, 2)];
+            } else {
+                $qty = (string) ($row['qty'] ?? '');
+                if (!DB::table('items')->where('id', $item)->exists() || !ctype_digit($qty) || (int) $qty < 1) {
+                    return $fail('Added items need a quantity of 1 or more.');
+                }
+                $ser = array_values(array_unique(array_filter(array_map(fn ($t) => mb_substr(trim($t), 0, 255), preg_split('/[\s,;]+/', (string) ($row['serials'] ?? ''))), fn ($t) => $t !== '')));
+                $add[] = ['code' => null, 'item_id' => $item, 'qty' => (int) $qty, 'price' => round((float) $price, 2), 'serials' => $ser];
+            }
+        }
         try {
             Sales::update($id, [
-                'customer_id' => $customerId, 'prices' => $prices,
+                'customer_id' => $customerId, 'prices' => $prices, 'qtys' => $qtys, 'lserials' => $lser, 'add' => $add,
+                'remove' => array_map('intval', (array) $request->input('remove', [])),
                 'type' => $request->input('type') === 'Bill of supply' ? 'Bill of supply' : 'GST',
                 'pay_mode' => in_array($request->input('pay_mode'), ['Cash', 'Cheque/Online', 'Credit'], true) ? $request->input('pay_mode') : 'Cash',
                 'remark' => mb_substr(trim((string) $request->input('remark', '')), 0, 255),

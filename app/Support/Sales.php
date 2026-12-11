@@ -257,7 +257,7 @@ class Sales
             return 'That invoice was not found.';
         }
         $verb = $forDelete ? 'deleted' : 'edited';
-        if ((float) $s->paid > 0) {
+        if ($forDelete && (float) $s->paid > 0) {
             return 'This invoice cannot be ' . $verb . '. A payment of INR ' . Tax::money($s->paid) . ' is already recorded against it.';
         }
         if ($forDelete) {
@@ -272,7 +272,18 @@ class Sales
         return null;
     }
 
-    /* Edit: customer, type, payment mode, remark and the price of each line. Items and quantities stay as saved. $d['prices'] is [line id => price]. */
+    /* Is this serial already on another sale line of the item? */
+    private static function serialSold(int $itemId, string $t, int $exceptLine = 0): bool
+    {
+        return DB::table('sale_lines')->where('item_id', $itemId)->where('id', '!=', $exceptLine)->where('serials', 'like', '%' . $t . '%')->get(['serials'])
+            ->contains(fn ($x) => in_array($t, preg_split('/[\s,;]+/', (string) $x->serials), true));
+    }
+
+    /*
+     * Edit: customer, type, payment mode, remark, the price of each line, and the items.
+     * $d['prices'] [line id => price]; $d['qtys'] [line id => new quantity] (items without barcode only); $d['lserials'] [line id => [serials]];
+     * $d['remove'] [line id, ...] (the piece / quantity goes back into stock); $d['add'] same lines as a new sale (code, item_id, qty, price, serials).
+     */
     public static function update(int $id, array $d, ?int $userId): void
     {
         DB::transaction(function () use ($id, $d, $userId) {
@@ -289,34 +300,152 @@ class Sales
             }
             $companyState = (string) DB::table('company_profile')->where('id', 1)->value('state_code');
             $mode = Tax::mode((string) $customer->state_code, $d['type'], $companyState);
+            $now = now();
+            $remove = array_map('intval', $d['remove'] ?? []);
+            $qtys = $d['qtys'] ?? [];
+            $lser = $d['lserials'] ?? [];
+            $add = $d['add'] ?? [];
+            $changes = [];
+            $hist = [];
 
             $lines = DB::table('sale_lines')->where('sale_id', $id)->get();
-            $calc = [];
-            $changes = [];
+            $unstockedAll = Stock::unstocked($lines->pluck('item_id')->merge(array_column($add, 'item_id'))->unique()->values()->all());
+            $stockBack = function (int $itemId, int $n) use ($unstockedAll) {
+                if ($n > 0 && !isset($unstockedAll[$itemId])) {
+                    DB::statement('INSERT INTO item_qty (item_id, qty) VALUES (?, ?) ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)', [$itemId, $n]);
+                }
+            };
+            $stockTake = function (int $itemId, int $n) use ($unstockedAll) {
+                if ($n <= 0 || isset($unstockedAll[$itemId])) {
+                    return;
+                }
+                $have = (int) DB::table('item_qty')->where('item_id', $itemId)->lockForUpdate()->value('qty');
+                if ($have < $n) {
+                    throw new RuntimeException('Not enough ' . (string) DB::table('items')->where('id', $itemId)->value('name') . ' in stock (' . $have . ' left).');
+                }
+                DB::table('item_qty')->where('item_id', $itemId)->decrement('qty', $n);
+            };
+
+            $left = 0;
             foreach ($lines as $l) {
+                $nm = (string) DB::table('items')->where('id', $l->item_id)->value('name');
+                if (in_array((int) $l->id, $remove, true)) {
+                    if ($l->code) {
+                        $dv = DB::table('devices')->where('code', $l->code)->lockForUpdate()->first(['status', 'customer_id']);
+                        if (!$dv || $dv->status !== 'sold' || (int) $dv->customer_id !== (int) $s->customer_id) {
+                            throw new RuntimeException(Barcodes::text($l->code) . ' cannot be taken off this invoice. It is no longer shown as sold to this customer (it may have moved on since).');
+                        }
+                        DB::table('devices')->where('code', $l->code)->update(['status' => 'in_stock', 'customer_id' => null]);
+                        $hist[] = ['code' => $l->code, 'at' => $now, 'text' => 'Taken off invoice ' . $s->no . ' (invoice edited), back in stock', 'user_id' => $userId];
+                    } else {
+                        $stockBack((int) $l->item_id, (int) $l->qty);
+                    }
+                    DB::table('sale_lines')->where('id', $l->id)->delete();
+                    $changes[] = 'removed ' . $nm . ' x' . $l->qty;
+                    continue;
+                }
+                $left++;
+                $update = [];
                 $price = array_key_exists($l->id, $d['prices']) ? $d['prices'][$l->id] : (float) $l->price;
                 if (abs($price - (float) $l->price) > 0.0001) {
-                    DB::table('sale_lines')->where('id', $l->id)->update(['price' => $price]);
+                    $update['price'] = $price;
                     $changes[] = 'line ' . $l->id . ' price ' . $l->price . ' to ' . $price;
                 }
-                $calc[] = ['qty' => $l->qty, 'price' => $price, 'gst' => (float) $l->gst_percent];
+                if (!$l->code) {
+                    $q = isset($qtys[$l->id]) ? (int) $qtys[$l->id] : (int) $l->qty;
+                    if ($q < 1) {
+                        throw new RuntimeException($nm . ': quantity must be 1 or more (tick Remove to take the line off).');
+                    }
+                    if ($q !== (int) $l->qty) {
+                        $q > $l->qty ? $stockTake((int) $l->item_id, $q - (int) $l->qty) : $stockBack((int) $l->item_id, (int) $l->qty - $q);
+                        $update['qty'] = $q;
+                        $changes[] = $nm . ' quantity ' . $l->qty . ' to ' . $q;
+                    }
+                    if (array_key_exists($l->id, $lser)) {
+                        $ser = array_values(array_unique(array_filter(array_map(fn ($t) => mb_substr(trim((string) $t), 0, 255), (array) $lser[$l->id]), fn ($t) => $t !== '')));
+                        if (count($ser) > $q) {
+                            throw new RuntimeException($nm . ': ' . count($ser) . ' serial numbers given for a quantity of ' . $q . '.');
+                        }
+                        foreach ($ser as $t) {
+                            if (self::serialSold((int) $l->item_id, $t, (int) $l->id)) {
+                                throw new RuntimeException('Serial ' . $t . ' of ' . $nm . ' is already on another invoice.');
+                            }
+                        }
+                        $new = $ser ? implode(', ', $ser) : null;
+                        if ($new !== ($l->serials !== '' ? $l->serials : null)) {
+                            $update['serials'] = $new;
+                            $changes[] = $nm . ' serial numbers changed';
+                        }
+                    }
+                }
+                if ($update) {
+                    DB::table('sale_lines')->where('id', $l->id)->update($update);
+                }
+            }
+
+            // New lines
+            if ($add) {
+                $items = DB::table('items')->whereIn('id', array_column($add, 'item_id'))->get(['id', 'name', 'hsn', 'gst_percent'])->keyBy('id');
+                $codes = array_values(array_filter(array_column($add, 'code')));
+                $devs = $codes ? DB::table('devices')->whereIn('code', $codes)->lockForUpdate()->get(['code', 'status'])->keyBy('code') : collect();
+                foreach ($add as $l) {
+                    $it = $items[$l['item_id']];
+                    if ($l['code']) {
+                        $dv = $devs[$l['code']] ?? null;
+                        if (!$dv || $dv->status !== 'in_stock') {
+                            throw new RuntimeException(Barcodes::text($l['code']) . ' is ' . ($dv ? strtolower(Stock::STATUS[$dv->status][0] ?? $dv->status) . ', not in stock.' : 'not in the system.'));
+                        }
+                        if (DB::table('sale_lines')->where('sale_id', $id)->where('code', $l['code'])->exists()) {
+                            throw new RuntimeException(Barcodes::text($l['code']) . ' is already on this invoice.');
+                        }
+                        DB::table('devices')->where('code', $l['code'])->update(['status' => 'sold', 'customer_id' => $customer->id]);
+                        $hist[] = ['code' => $l['code'], 'at' => $now, 'text' => 'Sold to ' . $customer->name . ' · invoice ' . $s->no . ' (added by edit)', 'user_id' => $userId];
+                    } else {
+                        $ser = $l['serials'] ?? [];
+                        if (count($ser) > $l['qty']) {
+                            throw new RuntimeException($it->name . ': ' . count($ser) . ' serial numbers given for a quantity of ' . $l['qty'] . '.');
+                        }
+                        foreach ($ser as $t) {
+                            if (self::serialSold((int) $l['item_id'], $t)) {
+                                throw new RuntimeException('Serial ' . $t . ' of ' . $it->name . ' is already sold.');
+                            }
+                        }
+                        $stockTake((int) $l['item_id'], (int) $l['qty']);
+                    }
+                    DB::table('sale_lines')->insert(['sale_id' => $id, 'item_id' => $l['item_id'], 'code' => $l['code'] ?: null, 'qty' => $l['qty'], 'price' => $l['price'],
+                        'gst_percent' => $it->gst_percent, 'hsn' => $it->hsn, 'serials' => !empty($l['serials']) ? implode(', ', $l['serials']) : null]);
+                    $left++;
+                    $changes[] = 'added ' . $it->name . ' x' . $l['qty'];
+                }
+            }
+            if ($left < 1) {
+                throw new RuntimeException('An invoice needs at least one item. To cancel the whole invoice, use Delete.');
+            }
+
+            $calc = [];
+            foreach (DB::table('sale_lines')->where('sale_id', $id)->get() as $l) {
+                $calc[] = ['qty' => $l->qty, 'price' => (float) $l->price, 'gst' => (float) $l->gst_percent];
             }
             $t = Tax::totals($calc, $mode);
+            if ((float) $s->paid > 0 && $t['total'] < (float) $s->paid - 0.004) {
+                throw new RuntimeException('The new total (INR ' . Tax::money($t['total']) . ') is less than the INR ' . Tax::money($s->paid) . ' already received on this invoice. Remove a payment under Payments & Reminders first.');
+            }
             DB::table('sales')->where('id', $id)->update([
                 'customer_id' => $customer->id, 'type' => $d['type'], 'pay_mode' => $d['pay_mode'], 'remark' => $d['remark'],
                 'tax_mode' => $mode, 'taxable' => $t['taxable'], 'cgst' => $t['cg'], 'sgst' => $t['sg'], 'igst' => $t['ig'], 'total' => $t['total'],
             ]);
             if ((int) $s->customer_id !== (int) $customer->id) {
-                $codes = $lines->pluck('code')->filter()->values()->all();
+                $codes = DB::table('sale_lines')->where('sale_id', $id)->whereNotNull('code')->pluck('code')->all();
                 if ($codes) {
                     DB::table('devices')->whereIn('code', $codes)->update(['customer_id' => $customer->id]);
-                    $now = now();
-                    $rows = array_map(fn ($c) => ['code' => $c, 'at' => $now, 'text' => 'Invoice ' . $s->no . ' changed to ' . $customer->name, 'user_id' => $userId], $codes);
-                    foreach (array_chunk($rows, 500) as $chunk) {
-                        DB::table('device_history')->insert($chunk);
+                    foreach ($codes as $c) {
+                        $hist[] = ['code' => $c, 'at' => $now, 'text' => 'Invoice ' . $s->no . ' changed to ' . $customer->name, 'user_id' => $userId];
                     }
                 }
                 $changes[] = 'customer changed';
+            }
+            foreach (array_chunk($hist, 500) as $chunk) {
+                DB::table('device_history')->insert($chunk);
             }
             if ($s->type !== $d['type']) {
                 $changes[] = 'type ' . $s->type . ' to ' . $d['type'];

@@ -235,7 +235,7 @@ class Reports
     {
         return ['from' => $from, 'to' => $to, 'customer' => !empty($f['customer']) ? (int) $f['customer'] : '',
             'item' => trim((string) ($f['item'] ?? '')), 'category' => trim((string) ($f['category'] ?? '')),
-            'q' => trim((string) ($f['q'] ?? '')), 'by' => (($f['by'] ?? '') === 'item') ? 'item' : 'bill', 'kind' => in_array($f['kind'] ?? '', ['sale', 'rental'], true) ? $f['kind'] : ''];
+            'q' => trim((string) ($f['q'] ?? '')), 'by' => (($f['by'] ?? '') === 'item') ? 'item' : 'bill', 'kind' => in_array($f['kind'] ?? '', ['sale', 'rental'], true) ? $f['kind'] : '', 'due' => ($f['due'] ?? '') === '1' ? '1' : ''];
     }
 
     /* One row per sale invoice, or (by=item) one row per item. Dates are the invoice dates; the default is last month, like the other reports. */
@@ -288,7 +288,7 @@ class Reports
         }
 
         $rows = self::salesQuery($f)->orderByRaw('date(s.created_at) desc')->orderByDesc('s.id')
-            ->selectRaw("s.id, s.no, s.created_at, s.taxable, s.cgst, s.sgst, s.igst, s.total, s.tax_mode, c.name as customer,
+            ->selectRaw("s.id, s.no, s.created_at, s.taxable, s.cgst, s.sgst, s.igst, s.total, s.paid, s.tax_mode, c.name as customer,
                 (select group_concat(concat(i2.name, ' x', l2.qty) order by l2.id separator ', ') from sale_lines l2 join items i2 on i2.id = l2.item_id where l2.sale_id = s.id" . str_replace(' l.', ' l2.', $cond) . ") as products,
                 (select coalesce(sum(l.qty), 0) from sale_lines l where l.sale_id = s.id" . $cond . ") as qty,
                 (select coalesce(sum(l.qty * l.price), 0) from sale_lines l where l.sale_id = s.id" . $cond . ") as ltaxable,
@@ -310,11 +310,11 @@ class Reports
                 $total = (float) $r->total;
             }
             $all[] = ['d' => substr((string) $r->created_at, 0, 10), 'id' => (int) $r->id, 'ord' => 1, 'ref' => 's' . $r->id,
-                'row' => [$r->no, 'Sale', substr((string) $r->created_at, 0, 10), $r->customer, (string) $r->products, (int) $r->qty, $taxable, $gst, $total]];
+                'row' => [$r->no, 'Sale', substr((string) $r->created_at, 0, 10), $r->customer, (string) $r->products, (int) $r->qty, $taxable, $gst, $total, Tax::r2((float) $r->paid), max(0.0, Tax::r2((float) $r->total - (float) $r->paid))]];
         }
         // rental invoices
         $rrows = $kind === 'sale' ? collect() : self::rentalInvoicesQuery($f)->orderByRaw('date(s.created_at) desc')->orderByDesc('s.id')
-            ->get(['s.id', 's.no', 's.created_at', 's.taxable', 's.cgst', 's.sgst', 's.igst', 's.total', 's.tax_mode', 'c.name as customer']);
+            ->get(['s.id', 's.no', 's.created_at', 's.taxable', 's.cgst', 's.sgst', 's.igst', 's.total', 's.paid', 's.tax_mode', 'c.name as customer']);
         $rl = [];
         if ($rrows->count()) {
             foreach (DB::table('rental_lines as l')->join('items as i', 'i.id', '=', 'l.item_id')->whereIn('l.rental_id', $rrows->pluck('id')->all())
@@ -349,25 +349,29 @@ class Reports
                 $total = (float) $r->total;
             }
             $all[] = ['d' => substr((string) $r->created_at, 0, 10), 'id' => (int) $r->id, 'ord' => 0, 'ref' => 'r' . $r->id,
-                'row' => [$r->no, 'Rental', substr((string) $r->created_at, 0, 10), $r->customer, $products, $qty, $taxable, $gst, $total]];
+                'row' => [$r->no, 'Rental', substr((string) $r->created_at, 0, 10), $r->customer, $products, $qty, $taxable, $gst, $total, Tax::r2((float) $r->paid), max(0.0, Tax::r2((float) $r->total - (float) $r->paid))]];
         }
         usort($all, fn ($x, $y) => strcmp($y['d'], $x['d']) ?: ($y['ord'] <=> $x['ord']) ?: ($y['id'] <=> $x['id']));
-        $tot = ['taxable' => 0.0, 'gst' => 0.0, 'total' => 0.0];
+        $onlyDue = ($f['due'] ?? '') === '1';
+        if ($onlyDue) {
+            $all = array_values(array_filter($all, fn ($x) => $x['row'][10] > 0.5));
+        }
+        $tot = ['taxable' => 0.0, 'gst' => 0.0, 'total' => 0.0, 'paid' => 0.0, 'due' => 0.0];
         $out = [];
         $meta = [];
         $nSale = 0;
         $nRent = 0;
         foreach ($all as $x) {
-            $tot['taxable'] += $x['row'][6]; $tot['gst'] += $x['row'][7]; $tot['total'] += $x['row'][8];
+            $tot['taxable'] += $x['row'][6]; $tot['gst'] += $x['row'][7]; $tot['total'] += $x['row'][8]; $tot['paid'] += $x['row'][9]; $tot['due'] += $x['row'][10];
             $x['ref'][0] === 's' ? $nSale++ : $nRent++;
             $out[] = $x['row'];
             $meta[] = $x['ref'];
         }
         return $common + ['name' => 'sales-register',
-            'cols' => [['Voucher no', ''], ['Type', ''], ['Date', 'd'], ['Customer', ''], ['Products', ''], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm']],
+            'cols' => [['Voucher no', ''], ['Type', ''], ['Date', 'd'], ['Customer', ''], ['Products', ''], ['Qty', 'n'], ['Taxable', 'm'], ['GST', 'm'], ['Total', 'm'], ['Received', 'm'], ['Due', 'm']],
             'rows' => $out, 'meta' => $meta,
-            'summary' => [['Invoices', (string) count($out), ['kind' => '']], ['Sale', (string) $nSale, ['kind' => 'sale']], ['Rental', (string) $nRent, ['kind' => 'rental']], ['Taxable', Tax::money($tot['taxable'])], ['GST', Tax::money($tot['gst'])], ['Total', Tax::money($tot['total'])]],
-            'note' => 'Sale invoices and rental invoices, picked by invoice date. With an item or category chosen, the amounts are those of the matching lines only.'];
+            'summary' => [['Invoices', (string) count($out), ['kind' => '']], ['Sale', (string) $nSale, ['kind' => 'sale']], ['Rental', (string) $nRent, ['kind' => 'rental']], ['Taxable', Tax::money($tot['taxable'])], ['GST', Tax::money($tot['gst'])], ['Total', Tax::money($tot['total'])], ['Received', Tax::money($tot['paid'])], ['Due', Tax::money($tot['due']), ['due' => '1']]],
+            'note' => 'Sale invoices and rental invoices, picked by invoice date. Received and Due come from the payments recorded under Payments & Reminders (click the Due card to see only unpaid invoices). With an item or category chosen, the amounts are those of the matching lines only.'];
     }
 
     /* Every line of every invoice the sales register shows (same filters): sale and rental invoices, one row per line, with barcode / serials. */

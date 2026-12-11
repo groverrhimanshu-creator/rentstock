@@ -743,3 +743,10 @@ STEP 41zv (Dec 9)
 - Sales register: Invoices / Sale / Rental cards are clickable (filter) and there is a Type filter.
 - Downloads: sales register "Download item details" (every line with barcode / serials), on-rent "Download all item details" (incl. items without barcode), purchase item details now has voucher no, every barcode and every serial.
 - Barcode history: a number that is not a piece in stock now explains where else it is mentioned.
+
+STEP 41zw (Dec 11)
+- NEW MIGRATION 2026_12_11_000033 (php artisan migrate --force): table invoice_payments (part payments per invoice).
+- Payments & Reminders: Total / Received / Balance columns; "Receive" button for a part or full payment (amount, date, mode, note) against one sale or rental invoice, payment history with remove, "Paid in full" asks to confirm.
+- Sales report: Received and Due columns, Received / Due cards (Due card shows only unpaid invoices), "Payment" filter.
+- Sale edit: items can now be changed (remove a line, change quantity and serial numbers of no-barcode items, add items by barcode or by item + quantity). Removed items go back into stock. An invoice with a payment can be edited as long as the new total is not below what was received.
+- Stock inventory page and inventory download: items without barcode now show their serial numbers (in stock; the download also lists on-rent and sold ones with customer).

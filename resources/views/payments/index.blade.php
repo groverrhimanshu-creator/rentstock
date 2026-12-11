@@ -35,17 +35,36 @@
         <label class="f"><span>Show</span><select name="n" onchange="this.form.submit()">@foreach (\App\Support\Pager::SIZES as $o)<option value="{{ $o }}" @selected($n === $o)>{{ $o }}</option>@endforeach</select></label>
     </form>
     <div class="tw"><table class="t">
-        <thead><tr><th>Invoice</th><th>Customer</th><th>Due date</th><th class="num">Balance</th><th>Status</th><th>Last reminder</th><th>Next reminder</th><th></th></tr></thead>
+        <thead><tr><th>Invoice</th><th>Customer</th><th>Due date</th><th class="num">Total</th><th class="num">Received</th><th class="num">Balance</th><th>Status</th><th>Last reminder</th><th>Next reminder</th><th></th></tr></thead>
         <tbody>
             @forelse ($list as $x)
-                <tr><td>{{ $x->no }}<br><small>{{ $x->kind === 'rental' ? 'Rental' : 'Sale' }}</small></td><td>{{ $x->customer }}</td><td>{{ Docs::d($x->due) }}</td><td class="num">{{ Tax::money($x->bal) }}</td>
+                <tr><td>{{ $x->no }}<br><small>{{ $x->kind === 'rental' ? 'Rental' : 'Sale' }}</small></td><td>{{ $x->customer }}</td><td>{{ Docs::d($x->due) }}</td>
+                    <td class="num">{{ Tax::money($x->total) }}</td><td class="num">{{ Tax::money($x->paid) }}</td><td class="num"><b>{{ Tax::money($x->bal) }}</b></td>
                     <td>@if ($x->late > 0)<span class="pill bad">Overdue {{ $x->late }} days</span>@else<span class="pill info">Due in {{ -$x->late }} days</span>@endif</td>
                     <td>{{ $x->last ? Docs::d($x->last) : 'None yet' }}</td><td>{{ $on ? Docs::d($x->next) : 'Off' }}</td>
                     <td><div class="rowx" style="flex-wrap:nowrap">
+                        <button type="button" class="ab sm solid js-recv" data-t="recv-{{ $x->key }}">Receive</button>
                         <form method="post" action="{{ route('payments.remind', [$x->kind, $x->id]) }}" style="margin:0">@csrf<button class="ab sm">Remind</button></form>
-                        <form method="post" action="{{ route('payments.paid', [$x->kind, $x->id]) }}" style="margin:0">@csrf<button class="ab sm">Paid</button></form></div></td></tr>
+                        <form method="post" action="{{ route('payments.paid', [$x->kind, $x->id]) }}" style="margin:0" onsubmit="return confirm('Mark {{ $x->no }} as fully paid (INR {{ Tax::money($x->bal) }})?')">@csrf<button class="ab sm">Paid in full</button></form></div></td></tr>
+                <tr id="recv-{{ $x->key }}" style="display:none"><td colspan="10" style="background:var(--a-zebra,#f6f8fa)">
+                    <form method="post" action="{{ route('payments.receive', [$x->kind, $x->id]) }}" class="fg" style="align-items:flex-end">@csrf
+                        <label class="f"><span>Amount received (balance {{ Tax::money($x->bal) }})</span><input type="number" name="amount" min="0.01" max="{{ $x->bal }}" step="0.01" value="{{ $x->bal }}" required></label>
+                        <label class="f"><span>Date</span><input type="date" name="paid_on" value="{{ date('Y-m-d') }}" required></label>
+                        <label class="f"><span>Mode</span><select name="mode"><option>Cash</option><option>Cheque/Online</option><option>Credit</option></select></label>
+                        <label class="f"><span>Note (optional)</span><input name="note" maxlength="255" placeholder="for example: cheque no."></label>
+                        <div><button class="ab solid">Save payment</button></div>
+                    </form>
+                    @if (!empty($hist[$x->key]))
+                        <div class="tw" style="margin-top:8px"><table class="t"><thead><tr><th>Received on</th><th class="num">Amount</th><th>Mode</th><th>Note</th><th></th></tr></thead><tbody>
+                            @foreach ($hist[$x->key] as $h)
+                                <tr><td>{{ Docs::d($h->paid_on) }}</td><td class="num">{{ Tax::money($h->amount) }}</td><td>{{ $h->mode }}</td><td>{{ $h->note ?: '-' }}</td>
+                                    <td>@include('partials.delete-btn', ['action' => route('payments.undo', $h->id), 'what' => 'payment', 'cls' => 'sm', 'confirm' => 'Remove this payment? The balance goes back up.'])</td></tr>
+                            @endforeach
+                        </tbody></table></div>
+                    @endif
+                </td></tr>
             @empty
-                <tr><td class="empty" colspan="8">Everything is paid.</td></tr>
+                <tr><td class="empty" colspan="10">Everything is paid.</td></tr>
             @endforelse
         </tbody>
     </table></div>
@@ -57,4 +76,5 @@
     </tbody></table></div></div>
     @if ($last)<div class="cd"><h3>Latest email (preview)</h3><p class="hint">To: {{ $last->to_email }}<br>Subject: {{ $last->subject }}</p><div class="paper" style="white-space:pre-wrap;padding:14px;font-size:12.5px">{{ $last->body }}</div></div>@endif
 </div>
+<script>document.querySelectorAll('.js-recv').forEach(function (b) { b.addEventListener('click', function () { var r = document.getElementById(b.dataset.t); r.style.display = r.style.display === 'none' ? '' : 'none'; }); });</script>
 @endsection

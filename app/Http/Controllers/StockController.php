@@ -58,17 +58,18 @@ class StockController extends Controller
             ->join('items as i', 'i.id', '=', 'q.item_id')
             ->leftJoin('categories as c', 'c.id', '=', 'i.category_id')
             ->where('i.maintain_stock', 1)->where('i.tracked', 0)
-            ->select('i.name', 'c.name as category', 'q.qty')->orderBy('i.name')->get();
+            ->select('i.id', 'i.name', 'c.name as category', 'q.qty')->orderBy('i.name')->get();
+        $pool = $qtyRows->count() ? \App\Support\Sales::serialPool($qtyRows->pluck('id')->all()) : [];
 
         // Dashboard cards: ?view=qty shows only the items in stock without a barcode, ?view=qtyrent only those out on rent.
         $view = in_array($request->query('view'), ['qty', 'qtyrent'], true) ? $request->query('view') : '';
         $qtyRent = $view === 'qtyrent'
             ? DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')->join('customers as c', 'c.id', '=', 'r.customer_id')->join('items as i', 'i.id', '=', 'l.item_id')
                 ->where('r.kind', 'challan')->where('l.line_kind', 'rent')->whereNull('l.code')->whereRaw('l.qty > l.qty_back')->orderBy('c.name')->orderBy('l.id')
-                ->get(['i.name', 'c.name as customer', 'r.no as challan', 'l.from_at', DB::raw('l.qty - l.qty_back as out_qty')])
+                ->get(array_merge(['i.name', 'c.name as customer', 'r.no as challan', 'l.from_at', DB::raw('l.qty - l.qty_back as out_qty')], \Illuminate\Support\Facades\Schema::hasColumn('rental_lines', 'serials') ? ['l.serials'] : []))
             : collect();
 
-        return view('stock.inventory', compact('rows', 'q', 'n', 'status', 'qtyRows', 'itemId', 'itemName', 'view', 'qtyRent'));
+        return view('stock.inventory', compact('rows', 'q', 'n', 'status', 'qtyRows', 'pool', 'itemId', 'itemName', 'view', 'qtyRent'));
     }
 
     /* Stock check: type a name / model / brand / category and see how many are in stock, on rent, in repair and sold. */
@@ -309,8 +310,18 @@ class StockController extends Controller
             ->get(['d.code', 'i.name', 'b.name as brand', 'c.name as category', 'd.brand_tag', 'd.config', 'd.status', 'cu.name as customer']);
         $qty = DB::table('items as i')->leftJoin('item_qty as q', 'q.item_id', '=', 'i.id')->leftJoin('categories as c', 'c.id', '=', 'i.category_id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')
             ->where('i.tracked', 0)->where('i.maintain_stock', 1)->orderBy('i.name')
-            ->get(['i.name', 'b.name as brand', 'c.name as category', DB::raw('coalesce(q.qty, 0) as qty')]);
-        return response()->streamDownload(function () use ($devs, $qty, $prefix) {
+            ->get(['i.id', 'i.name', 'b.name as brand', 'c.name as category', DB::raw('coalesce(q.qty, 0) as qty')]);
+        $pool = $qty->count() ? \App\Support\Sales::serialPool($qty->pluck('id')->all()) : [];
+        $hasSer = \Illuminate\Support\Facades\Schema::hasColumn('rental_lines', 'serials');
+        $out = DB::table('rental_lines as l')->join('rentals as r', 'r.id', '=', 'l.rental_id')->join('customers as cu', 'cu.id', '=', 'r.customer_id')->join('items as i', 'i.id', '=', 'l.item_id')
+            ->leftJoin('categories as c', 'c.id', '=', 'i.category_id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')
+            ->where('r.kind', 'challan')->where('l.line_kind', 'rent')->whereNull('l.code')->whereRaw('l.qty > l.qty_back')->orderBy('i.name')->orderBy('l.id')
+            ->get(array_merge(['i.name', 'b.name as brand', 'c.name as category', 'cu.name as customer', DB::raw('l.qty - l.qty_back as q')], $hasSer ? ['l.serials'] : []));
+        $sold = DB::table('sale_lines as l')->join('sales as s', 's.id', '=', 'l.sale_id')->join('customers as cu', 'cu.id', '=', 's.customer_id')->join('items as i', 'i.id', '=', 'l.item_id')
+            ->leftJoin('categories as c', 'c.id', '=', 'i.category_id')->leftJoin('brands as b', 'b.id', '=', 'i.brand_id')
+            ->whereNull('l.code')->orderBy('i.name')->orderBy('l.id')->get(['i.name', 'b.name as brand', 'c.name as category', 'cu.name as customer', 'l.qty', 'l.serials']);
+        $ser = fn ($v) => implode(', ', array_filter(preg_split('/[\s,;]+/', (string) $v)));
+        return response()->streamDownload(function () use ($devs, $qty, $prefix, $pool, $out, $sold, $ser) {
             $h = fopen('php://output', 'w');
             fwrite($h, "\xEF\xBB\xBF");
             fputcsv($h, ['Barcode', 'Item', 'Brand', 'Category', 'Brand tag / Service tag', 'Config', 'Status', 'With customer', 'Quantity'], ',', '"', '');
@@ -318,7 +329,13 @@ class StockController extends Controller
                 fputcsv($h, [$prefix . $r->code, $r->name, $r->brand, $r->category, $r->brand_tag, $r->config, \App\Support\Stock::STATUS[$r->status][0] ?? $r->status, $r->customer, 1], ',', '"', '');
             }
             foreach ($qty as $r) {
-                fputcsv($h, ['(no barcode)', $r->name, $r->brand, $r->category, '', '', 'In stock', '', rtrim(rtrim(number_format((float) $r->qty, 2, '.', ''), '0'), '.') ?: '0'], ',', '"', '');
+                fputcsv($h, ['(no barcode)', $r->name, $r->brand, $r->category, implode(', ', $pool[(int) $r->id] ?? []), '', 'In stock', '', rtrim(rtrim(number_format((float) $r->qty, 2, '.', ''), '0'), '.') ?: '0'], ',', '"', '');
+            }
+            foreach ($out as $r) {
+                fputcsv($h, ['(no barcode)', $r->name, $r->brand, $r->category, $ser($r->serials ?? ''), '', 'On rent', $r->customer, (int) $r->q], ',', '"', '');
+            }
+            foreach ($sold as $r) {
+                fputcsv($h, ['(no barcode)', $r->name, $r->brand, $r->category, $ser($r->serials), '', 'Sold', $r->customer, (int) $r->qty], ',', '"', '');
             }
             fclose($h);
         }, 'inventory-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

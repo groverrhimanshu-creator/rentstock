@@ -195,6 +195,8 @@ Route::middleware(['auth', 'role'])->group(function () {
             Route::post('/payments/remind-all', [PaymentController::class, 'remindAll'])->name('payments.remind-all');
             Route::post('/payments/{kind}/{id}/remind', [PaymentController::class, 'remind'])->whereNumber('id')->name('payments.remind');
             Route::post('/payments/{kind}/{id}/paid', [PaymentController::class, 'paid'])->whereNumber('id')->name('payments.paid');
+            Route::post('/payments/{kind}/{id}/receive', [PaymentController::class, 'receive'])->whereNumber('id')->name('payments.receive');
+            Route::delete('/payments/undo/{payment}', [PaymentController::class, 'undo'])->whereNumber('payment')->name('payments.undo');
         });
 
         // Reports

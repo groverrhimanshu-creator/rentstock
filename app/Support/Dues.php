@@ -93,21 +93,90 @@ class Dues
         return null;
     }
 
-    /* Marks an invoice as fully paid. */
-    public static function markPaid(string $kind, int $id): string
+    /* The invoice row (sales or rentals invoice) or null. */
+    private static function doc(string $kind, int $id): ?object
     {
         $table = $kind === 'rental' ? 'rentals' : 'sales';
         $q = DB::table($table)->where('id', $id);
         if ($kind === 'rental') {
             $q->where('kind', 'invoice');
         }
-        $d = $q->first(['id', 'no', 'total']);
+        return $q->lockForUpdate()->first(['id', 'no', 'total', 'paid', 'customer_id']);
+    }
+
+    /* Money received against one invoice: part or all of the balance. Returns the invoice number. */
+    public static function receive(string $kind, int $id, float $amount, string $date, string $mode, string $note, ?int $userId): string
+    {
+        return DB::transaction(function () use ($kind, $id, $amount, $date, $mode, $note, $userId) {
+            $d = self::doc($kind, $id);
+            if (!$d) {
+                throw new RuntimeException('That invoice was not found.');
+            }
+            $amount = round($amount, 2);
+            $bal = Tax::r2((float) $d->total - (float) $d->paid);
+            if ($amount <= 0) {
+                throw new RuntimeException('Enter the amount received.');
+            }
+            if ($amount > $bal + 0.004) {
+                throw new RuntimeException('Only INR ' . Tax::money($bal) . ' is left to pay on ' . $d->no . ', so INR ' . Tax::money($amount) . ' is too much.');
+            }
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))) {
+                $date = date('Y-m-d');
+            }
+            $mode = in_array($mode, ['Cash', 'Cheque/Online', 'Credit'], true) ? $mode : 'Cash';
+            DB::table('invoice_payments')->insert(['doc_kind' => $kind, 'doc_id' => $id, 'doc_no' => $d->no, 'customer_id' => $d->customer_id, 'amount' => $amount,
+                'paid_on' => $date, 'mode' => $mode, 'note' => mb_substr(trim($note), 0, 255), 'user_id' => $userId, 'created_at' => now()]);
+            DB::table($kind === 'rental' ? 'rentals' : 'sales')->where('id', $id)->update(['paid' => Tax::r2((float) $d->paid + $amount)]);
+            Audit::log('payment', $kind === 'rental' ? 'rental invoice' : 'sale invoice', $d->no, 'Received INR ' . Tax::money($amount) . ' by ' . $mode . ' · balance now ' . Tax::money($bal - $amount));
+            return $d->no;
+        });
+    }
+
+    /* Marks an invoice as fully paid: the whole balance is received today. */
+    public static function markPaid(string $kind, int $id, ?int $userId = null): string
+    {
+        $d = DB::table($kind === 'rental' ? 'rentals' : 'sales')->where('id', $id)->first(['total', 'paid']);
         if (!$d) {
             throw new RuntimeException('That invoice was not found.');
         }
-        DB::table($table)->where('id', $id)->update(['paid' => $d->total]);
-        Audit::log('payment', $kind === 'rental' ? 'rental invoice' : 'sale invoice', $d->no, 'Marked as fully paid · INR ' . $d->total);
-        return $d->no;
+        $bal = Tax::r2((float) $d->total - (float) $d->paid);
+        if ($bal <= 0) {
+            throw new RuntimeException('That invoice is already paid.');
+        }
+        return self::receive($kind, $id, $bal, date('Y-m-d'), 'Cash', 'Marked as fully paid', $userId);
+    }
+
+    /* Takes one received payment back (wrong entry). */
+    public static function undo(int $paymentId): string
+    {
+        return DB::transaction(function () use ($paymentId) {
+            $p = DB::table('invoice_payments')->where('id', $paymentId)->lockForUpdate()->first();
+            if (!$p) {
+                throw new RuntimeException('That payment was not found.');
+            }
+            $table = $p->doc_kind === 'rental' ? 'rentals' : 'sales';
+            $paid = (float) DB::table($table)->where('id', $p->doc_id)->value('paid');
+            DB::table($table)->where('id', $p->doc_id)->update(['paid' => max(0, Tax::r2($paid - (float) $p->amount))]);
+            DB::table('invoice_payments')->where('id', $paymentId)->delete();
+            Audit::log('delete', 'invoice payment', $p->doc_no, 'INR ' . Tax::money($p->amount) . ' of ' . $p->paid_on . ' removed');
+            return $p->doc_no;
+        });
+    }
+
+    /* The payments received for each invoice: ["sale|12" => [rows]]. */
+    public static function history(array $keys): array
+    {
+        $out = [];
+        if (!$keys || !\Illuminate\Support\Facades\Schema::hasTable('invoice_payments')) {
+            return $out;
+        }
+        foreach (DB::table('invoice_payments')->orderBy('paid_on')->orderBy('id')->get() as $p) {
+            $k = $p->doc_kind . '|' . $p->doc_id;
+            if (in_array($k, $keys, true)) {
+                $out[$k][] = $p;
+            }
+        }
+        return $out;
     }
 
     /* Sends one reminder e-mail and writes it in the log. Throws with a plain message when it cannot be sent. */

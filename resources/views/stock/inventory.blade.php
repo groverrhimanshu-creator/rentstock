@@ -43,12 +43,12 @@
 @if ($view === 'qtyrent')
 <div class="cd"><h3>Items on rent without barcode<small style="margin-left:8px"><a href="{{ route('stock.inventory') }}">Show inventory</a></small></h3>
     <div class="tw"><table class="t">
-        <thead><tr><th>Item</th><th>Customer</th><th>Challan</th><th>Rented on</th><th class="num">Qty out</th></tr></thead>
+        <thead><tr><th>Item</th><th>Customer</th><th>Challan</th><th>Rented on</th><th class="num">Qty out</th><th>Serial numbers</th></tr></thead>
         <tbody>
             @forelse ($qtyRent as $r)
-                <tr><td>{{ $r->name }}</td><td>{{ $r->customer }}</td><td>{{ $r->challan }}</td><td>{{ \Carbon\Carbon::parse($r->from_at)->format('d/m/Y') }}</td><td class="num">{{ $r->out_qty }}</td></tr>
+                <tr><td>{{ $r->name }}</td><td>{{ $r->customer }}</td><td>{{ $r->challan }}</td><td>{{ \Carbon\Carbon::parse($r->from_at)->format('d/m/Y') }}</td><td class="num">{{ $r->out_qty }}</td><td>{{ trim(implode(', ', array_filter(preg_split('/[\s,;]+/', (string) ($r->serials ?? ''))))) ?: '-' }}</td></tr>
             @empty
-                <tr><td class="empty" colspan="5">Nothing to show</td></tr>
+                <tr><td class="empty" colspan="6">Nothing to show</td></tr>
             @endforelse
         </tbody>
     </table></div>
@@ -57,12 +57,12 @@
 @if ($view === 'qty' || ($view === '' && $status === '' && $itemId === 0))
 <div class="cd"><h3>Items kept by quantity (no barcode)@if ($view)<small style="margin-left:8px"><a href="{{ route('stock.inventory') }}">Show inventory</a></small>@endif</h3>
     <div class="tw"><table class="t">
-        <thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th></tr></thead>
+        <thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th><th>Serial numbers</th></tr></thead>
         <tbody>
             @forelse ($qtyRows as $r)
-                <tr><td>{{ $r->name }}</td><td>{{ $r->category }}</td><td class="num">{{ $r->qty }}</td></tr>
+                <tr><td>{{ $r->name }}</td><td>{{ $r->category }}</td><td class="num">{{ $r->qty }}</td><td style="max-width:480px;word-break:break-word">{{ implode(', ', $pool[(int) $r->id] ?? []) ?: '-' }}</td></tr>
             @empty
-                <tr><td class="empty" colspan="3">Nothing to show</td></tr>
+                <tr><td class="empty" colspan="4">Nothing to show</td></tr>
             @endforelse
         </tbody>
     </table></div>

@@ -20,8 +20,9 @@ class PaymentController extends Controller
             $list = array_values(array_filter($list, fn ($x) => $x->late > 0));
         }
         $n = \App\Support\Pager::size($request->query('n'));
+        $pg = \App\Support\Pager::ofArray($list, $n, $request);
         return view('payments.index', [
-            'list' => \App\Support\Pager::ofArray($list, $n, $request), 'n' => $n, 'f' => $f,
+            'list' => $pg, 'hist' => Dues::history(array_map(fn ($x) => $x->key, $pg->items())), 'n' => $n, 'f' => $f,
             'over' => $over,
             'total' => $total,
             'on' => Dues::remindOn(), 'every' => Dues::remindEvery(), 'everyOptions' => Dues::EVERY,
@@ -92,14 +93,37 @@ class PaymentController extends Controller
         return redirect()->route('payments.index')->with('ok', $sent . ' reminders emailed');
     }
 
-    public function paid(string $kind, int $id)
+    public function paid(Request $request, string $kind, int $id)
     {
         abort_unless(in_array($kind, ['sale', 'rental'], true), 404);
         try {
-            $no = Dues::markPaid($kind, $id);
+            $no = Dues::markPaid($kind, $id, $request->user()->id);
         } catch (RuntimeException $e) {
             return redirect()->route('payments.index')->with('bad', $e->getMessage());
         }
         return redirect()->route('payments.index')->with('ok', 'Payment recorded for ' . $no);
+    }
+
+    /* Part or full payment against one invoice. */
+    public function receive(Request $request, string $kind, int $id)
+    {
+        abort_unless(in_array($kind, ['sale', 'rental'], true), 404);
+        try {
+            $no = Dues::receive($kind, $id, (float) $request->input('amount'), (string) $request->input('paid_on', ''), (string) $request->input('mode', 'Cash'), (string) $request->input('note', ''), $request->user()->id);
+        } catch (RuntimeException $e) {
+            return redirect()->route('payments.index')->with('bad', $e->getMessage());
+        }
+        $left = Dues::find($kind, $id);
+        return redirect()->route('payments.index')->with('ok', 'Payment of INR ' . number_format((float) $request->input('amount'), 2) . ' saved for ' . $no . ($left ? '. Balance left: INR ' . \App\Support\Tax::money($left->bal) : '. The invoice is now fully paid.'));
+    }
+
+    public function undo(int $payment)
+    {
+        try {
+            $no = Dues::undo($payment);
+        } catch (RuntimeException $e) {
+            return redirect()->route('payments.index')->with('bad', $e->getMessage());
+        }
+        return redirect()->route('payments.index')->with('ok', 'Payment removed from ' . $no . '.');
     }
 }
