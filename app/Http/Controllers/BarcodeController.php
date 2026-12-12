@@ -94,7 +94,7 @@ class BarcodeController extends Controller
         }
         abort_if(!$labels, 404);
         $n = fn ($k, $d, $lo, $hi) => min($hi, max($lo, is_numeric($request->input($k)) ? (float) $request->input($k) : $d));
-        $o = ['cols' => (int) $n('cols', 2, 1, 4), 'w' => $n('w', 50, 20, 120), 'h' => $n('h', 25, 15, 100), 'gap' => $n('gap', 0, 0, 20), 'dx' => $n('dx', 0, -20, 20), 'dy' => $n('dy', 0, -20, 20), 'z' => $n('z', 100, 50, 200),
+        $o = ['cols' => (int) $n('cols', 2, 1, 4), 'w' => $n('w', 50, 20, 120), 'h' => $n('h', 25, 15, 100), 'gap' => $n('gap', 0, 0, 20), 'dx' => $n('dx', 0, -20, 20), 'dy' => $n('dy', 0, -20, 20), 'z' => $n('z', 100, 50, 200), 'rot' => in_array((int) $request->input('rot'), [90, 180, 270], true) ? (int) $request->input('rot') : 0,
             'title' => trim((string) config('rentstock.label.title', ''))];
         return response(LabelPdf::make($labels, $o), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="barcode-labels.pdf"']);
     }

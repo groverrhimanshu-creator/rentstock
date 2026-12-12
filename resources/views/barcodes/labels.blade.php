@@ -38,6 +38,7 @@ body.testmode #testrow{display:flex}
     <label>Label width (mm)<input id="o-w" type="number" min="20" max="120" step="0.5" value="{{ $w }}"></label>
     <label>Label height (mm)<input id="o-h" type="number" min="15" max="100" step="0.5" value="{{ $h }}"></label>
     <label>Content size (%)<input id="o-z" type="number" min="50" max="200" step="5" value="100"></label>
+    <label>Turn page (PDF)<select id="o-rot" style="padding:4px 6px;border:1px solid #cfd6e4;border-radius:4px;font-size:13px"><option value="0">0 (normal)</option><option value="90">90 degrees</option><option value="180">180 degrees</option><option value="270">270 degrees</option></select></label>
     <label>Gap between (mm)<input id="o-gap" type="number" min="0" max="20" step="0.5" value="{{ $gap }}"></label>
     <label>Move right (mm)<input id="o-dx" type="number" min="-20" max="20" step="0.5" value="0"></label>
     <label>Move down (mm)<input id="o-dy" type="number" min="-20" max="20" step="0.5" value="0"></label>
@@ -56,10 +57,11 @@ body.testmode #testrow{display:flex}
 </div>
 <form id="pdfform" method="post" action="{{ route('barcodes.labels.pdf') }}" target="_blank" hidden>@csrf
 @foreach ($labels as $l)<input type="hidden" name="codes[]" value="{{ $l->code }}">@endforeach
-@foreach (['cols','w','h','gap','dx','dy','z'] as $k)<input type="hidden" name="{{ $k }}" id="pf-{{ $k }}">@endforeach</form>
+@foreach (['cols','w','h','gap','dx','dy','z','rot'] as $k)<input type="hidden" name="{{ $k }}" id="pf-{{ $k }}">@endforeach</form>
 <script>
+(function () { var r = document.getElementById('o-rot'); try { r.value = localStorage.getItem('rs_label_rot') || '0'; } catch (e) {} r.addEventListener('change', function () { try { localStorage.setItem('rs_label_rot', r.value); } catch (e) {} }); })();
 document.getElementById('pdfbtn').addEventListener('click', function () {
-    ['cols','w','h','gap','dx','dy','z'].forEach(function (k) { document.getElementById('pf-' + k).value = document.getElementById('o-' + k).value; });
+    ['cols','w','h','gap','dx','dy','z','rot'].forEach(function (k) { document.getElementById('pf-' + k).value = document.getElementById('o-' + k).value; });
     document.getElementById('pdfform').submit();
 });
 </script>

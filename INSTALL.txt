@@ -750,3 +750,6 @@ STEP 41zw (Dec 11)
 - Sales report: Received and Due columns, Received / Due cards (Due card shows only unpaid invoices), "Payment" filter.
 - Sale edit: items can now be changed (remove a line, change quantity and serial numbers of no-barcode items, add items by barcode or by item + quantity). Removed items go back into stock. An invoice with a payment can be edited as long as the new total is not below what was received.
 - Stock inventory page and inventory download: items without barcode now show their serial numbers (in stock; the download also lists on-rent and sold ones with customer).
+
+STEP 41zx (Dec 12)
+- Print barcodes: new "Turn page (PDF)" setting (0 / 90 / 180 / 270 degrees) for printers whose driver feeds the roll sideways. Remembered in the browser. No migration.

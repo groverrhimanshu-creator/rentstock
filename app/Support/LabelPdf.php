@@ -33,6 +33,7 @@ class LabelPdf
         $dy = (float) $o['dy'];
         $s = min($w / 50, $h / 25) * ((float) $o['z'] / 100);
         $pw = $cols * $w + ($cols - 1) * $gap;
+        $rot = in_array((int) ($o['rot'] ?? 0), [90, 180, 270], true) ? (int) $o['rot'] : 0;   // turns the page when the printer driver feeds the roll sideways
         $pages = array_chunk($labels, $cols);
         $objs = [];
         $kids = [];
@@ -53,7 +54,7 @@ class LabelPdf
         $no = 5;
         foreach ($objs as $k => $ob) {
             $kids[] = $no . ' 0 R';
-            $put($no, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' . self::n($pw * self::PT) . ' ' . self::n($h * self::PT) . '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' . ($no + 1) . ' 0 R >>');
+            $put($no, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' . self::n($pw * self::PT) . ' ' . self::n($h * self::PT) . '] ' . ($rot ? '/Rotate ' . $rot . ' ' : '') . '/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' . ($no + 1) . ' 0 R >>');
             $put($no + 1, '<< /Length ' . strlen($ob['stream']) . " >>\nstream\n" . $ob['stream'] . "\nendstream");
             $no += 2;
         }
