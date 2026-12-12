@@ -753,3 +753,4 @@ STEP 41zw (Dec 11)
 
 STEP 41zx (Dec 12)
 - Print barcodes: new "Turn page (PDF)" setting (0 / 90 / 180 / 270 degrees) for printers whose driver feeds the roll sideways. Remembered in the browser. No migration.
+- Print barcodes: "Tall sticker (PDF)" option for stickers that are taller than wide (e.g. 25 wide x 50 long, 2 across): the label is printed along the long side. Set Label width 25, height 50, Labels across 2.

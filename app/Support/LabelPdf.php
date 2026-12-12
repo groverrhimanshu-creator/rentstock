@@ -31,7 +31,10 @@ class LabelPdf
         $gap = (float) $o['gap'];
         $dx = (float) $o['dx'];
         $dy = (float) $o['dy'];
-        $s = min($w / 50, $h / 25) * ((float) $o['z'] / 100);
+        $turn = !empty($o['turn']);   // tall sticker (for example 25 wide x 50 long): the landscape design is turned a quarter so it runs along the long side
+        $dw = $turn ? $h : $w;
+        $dh = $turn ? $w : $h;
+        $s = min($dw / 50, $dh / 25) * ((float) $o['z'] / 100);
         $pw = $cols * $w + ($cols - 1) * $gap;
         $rot = in_array((int) ($o['rot'] ?? 0), [90, 180, 270], true) ? (int) $o['rot'] : 0;   // turns the page when the printer driver feeds the roll sideways
         $pages = array_chunk($labels, $cols);
@@ -40,7 +43,12 @@ class LabelPdf
         foreach ($pages as $row) {
             $c = '';
             foreach ($row as $i => $l) {
-                $c .= self::label($l, $dx + $i * ($w + $gap), $dy, $w, $h, $s, (string) ($o['title'] ?? ''));
+                if ($turn) {
+                    $cx = $i * ($w + $gap) + $w + $dx;   // right edge of this sticker
+                    $c .= 'q 0 1 -1 0 ' . self::n($cx * self::PT) . ' ' . self::n(-$dy * self::PT) . " cm\n" . self::label($l, 0, 0, $dw, $dh, $s, (string) ($o['title'] ?? '')) . "Q\n";
+                } else {
+                    $c .= self::label($l, $dx + $i * ($w + $gap), $dy, $w, $h, $s, (string) ($o['title'] ?? ''));
+                }
             }
             $objs[] = ['stream' => $c];
         }
